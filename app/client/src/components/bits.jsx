@@ -18,6 +18,123 @@ export function StatusPill({ status }) {
   return <span className={'pill status-' + (status || 'unknown')}>{status || 'unknown'}</span>;
 }
 
+export const STATUS_LABELS = {
+  draft: 'Draft',
+  approved: 'Approved',
+  'in-progress': 'In progress',
+  done: 'Done',
+  superseded: 'Superseded',
+  unknown: 'Not parsed',
+};
+
+/** A spec status as a shape, so statuses differ by more than color (SPEC-05):
+ *  dashed ring = draft, dot = approved, half = in progress, check = done,
+ *  slash = superseded. */
+export function StatusMark({ status, size = 14, label }) {
+  const key = STATUS_LABELS[status] ? status : 'unknown';
+  return (
+    <svg
+      className={'status-mark status-' + key}
+      width={size}
+      height={size}
+      viewBox="0 0 14 14"
+      role={label ? 'img' : undefined}
+      aria-label={label || undefined}
+      aria-hidden={label ? undefined : 'true'}
+    >
+      <circle cx="7" cy="7" r="5.7" />
+      {key === 'approved' && <circle className="solid" cx="7" cy="7" r="2.4" />}
+      {key === 'in-progress' && <path className="solid" d="M7 3.4a3.6 3.6 0 0 1 0 7.2z" />}
+      {key === 'done' && <path className="check" d="M4.4 7.2l1.8 1.8 3.4-3.8" />}
+      {key === 'superseded' && <path d="M3.2 10.8l7.6-7.6" />}
+    </svg>
+  );
+}
+
+export function StatusText({ status }) {
+  const key = STATUS_LABELS[status] ? status : 'unknown';
+  return (
+    <span className={'status-text status-' + key}>
+      <StatusMark status={key} />
+      {STATUS_LABELS[key]}
+    </span>
+  );
+}
+
+/** Progress as a ring — the project picker. */
+export function ProgressRing({ pct, size = 24 }) {
+  const full = 2 * Math.PI * 9;
+  const value = Math.max(0, Math.min(100, pct || 0));
+  return (
+    <svg className="ring" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      {value > 0 && (
+        <circle
+          className="ring-fill"
+          cx="12"
+          cy="12"
+          r="9"
+          strokeDasharray={(value / 100) * full + ' ' + full}
+          transform="rotate(-90 12 12)"
+        />
+      )}
+    </svg>
+  );
+}
+
+/** One cell per roadmap step, done ones filled. */
+export function StepCells({ done, total }) {
+  return (
+    <span className="cells" aria-hidden="true">
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={i < done ? 'on' : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** Wraps the matched words in <mark>. */
+export function Highlight({ text, words }) {
+  const plain = words.filter((w) => !w.topicOnly).map((w) => w.word);
+  if (!text || !plain.length) return text || null;
+  const re = new RegExp('(' + plain.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
+  return text.split(re).map((part, i) => (plain.includes(part.toLowerCase()) ? <mark key={i}>{part}</mark> : part));
+}
+
+/** Calls `onClose` on a click outside `ref` or Escape, while `open`. */
+export function useDismiss(ref, open, onClose) {
+  const cb = React.useRef(onClose);
+  cb.current = onClose;
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) cb.current();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') cb.current();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, ref]);
+}
+
+/** "Phase 2 — Core logging" → { no: 'Phase 2', name: 'Core logging' }. */
+export function splitPhase(title) {
+  const m = /^(.{1,24}?)\s+[—–-]\s+(.+)$/.exec(title || '');
+  return m ? { no: m[1], name: m[2] } : { no: '', name: title || 'Steps' };
+}
+
+/** Inline markdown → plain text, for one-line summaries. */
+export function plainText(text) {
+  return String(text || '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '');
+}
+
 /** Renders local, trusted project markdown. */
 export function Markdown({ text }) {
   const html = React.useMemo(() => marked.parse(text || ''), [text]);

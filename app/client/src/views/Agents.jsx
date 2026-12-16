@@ -64,7 +64,7 @@ export default function Agents({ slug, sub, tick, panel }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker={'agents · ' + slug} title="Agents">
+      <ViewHeader title="Agents">
         <nav className="subtabs" aria-label="Agents sections">
           <a className={'subtab' + (tab === 'agents' ? ' active' : '')} href={agentsPath(slug)}>
             Agents <span className="count mono">{agents.length}</span>

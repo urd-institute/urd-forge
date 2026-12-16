@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { StatusPill, ViewHeader, ErrorNote, useFetch, fileLink } from '../components/bits.jsx';
+import { Highlight, StatusText, ViewHeader, ErrorNote, useFetch, fileLink } from '../components/bits.jsx';
+import SpecList from '../components/SpecList.jsx';
+import { getSetting, setSetting } from '../settings.js';
 
 const COLUMNS = [
   { status: 'draft', label: 'Draft' },
@@ -66,14 +68,6 @@ function writeFilterToHash(slug, text, topics) {
   if (location.hash !== next) history.replaceState(null, '', next);
 }
 
-/** Wraps the matched words in <mark>. */
-function Highlight({ text, words }) {
-  const plain = words.filter((w) => !w.topicOnly).map((w) => w.word);
-  if (!text || !plain.length) return text || null;
-  const re = new RegExp('(' + plain.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
-  return text.split(re).map((part, i) => (plain.includes(part.toLowerCase()) ? <mark key={i}>{part}</mark> : part));
-}
-
 export default function Specs({ slug, tick, panel }) {
   const { data: project, error } = useFetch(() => api('/projects/' + encodeURIComponent(slug)), [slug, tick]);
   const initial = useMemo(readFilterFromHash, [slug]);
@@ -81,6 +75,11 @@ export default function Specs({ slug, tick, panel }) {
   const [topics, setTopics] = useState(initial.topics);
   const [contentHits, setContentHits] = useState({ q: '', matches: null });
   const inputRef = useRef(null);
+  const [layout, setLayout] = useState(() => (getSetting('specs-layout', 'list') === 'board' ? 'board' : 'list'));
+  function pickLayout(key) {
+    setLayout(key);
+    setSetting('specs-layout', key);
+  }
 
   // Filter state lives in the URL so it survives reload and can be shared.
   useEffect(() => {
@@ -134,6 +133,8 @@ export default function Specs({ slug, tick, panel }) {
   const allTopics = [...topicCounts.keys()].sort();
   const activeTopics = topics.filter((t) => topicCounts.has(t));
 
+  const toggleTopic = (t) => setTopics(activeTopics.includes(t) ? activeTopics.filter((x) => x !== t) : [...activeTopics, t]);
+
   const serverHits = contentHits.matches && contentHits.q === text.trim() ? new Map(contentHits.matches.map((m) => [m.file, m])) : null;
   const filtering = words.length > 0 || activeTopics.length > 0;
 
@@ -162,7 +163,7 @@ export default function Specs({ slug, tick, panel }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker={'spec board · ' + slug} title="Specs">
+      <ViewHeader title="Specs">
         <div className="spec-filter">
           <span className="spec-filter-box">
             <input
@@ -181,8 +182,16 @@ export default function Specs({ slug, tick, panel }) {
             )}
           </span>
           <span className="spec-filter-hint">words match id, title, topics and content · #topic · press / to focus</span>
-          <a className="preset import-spec-btn" href={'#/p/' + encodeURIComponent(slug) + '/import-spec'}>
-            + Import spec
+          <span className="segmented" role="group" aria-label="Layout">
+            <button type="button" aria-pressed={layout === 'list'} onClick={() => pickLayout('list')}>
+              List
+            </button>
+            <button type="button" aria-pressed={layout === 'board'} onClick={() => pickLayout('board')}>
+              Board
+            </button>
+          </span>
+          <a className="button primary import-spec-btn" href={'#/p/' + encodeURIComponent(slug) + '/import-spec'}>
+            Import spec
           </a>
         </div>
       </ViewHeader>
@@ -193,7 +202,7 @@ export default function Specs({ slug, tick, panel }) {
             <button
               key={t}
               className={'topic-chip' + (activeTopics.includes(t) ? ' active' : '')}
-              onClick={() => setTopics(activeTopics.includes(t) ? activeTopics.filter((x) => x !== t) : [...activeTopics, t])}
+              onClick={() => toggleTopic(t)}
               title={activeTopics.includes(t) ? 'Remove topic from filter' : 'Only show specs with this topic'}
             >
               {t}
@@ -210,6 +219,20 @@ export default function Specs({ slug, tick, panel }) {
 
       {specs.length === 0 && <ErrorNote>No specs/ folder (or it is empty).</ErrorNote>}
 
+      {layout === 'list' && specs.length > 0 && (
+        <SpecList
+          slug={slug}
+          specs={specs}
+          visible={visible}
+          roadmap={project.roadmap}
+          words={words}
+          topics={activeTopics}
+          onTopic={toggleTopic}
+          onCreateAgent={(s) => createAgentFrom(panel, s)}
+        />
+      )}
+
+      {layout === 'board' && (
       <div className="board">
         {COLUMNS.map((col) => {
           const cards = specs.filter((s) => s.status === col.status);
@@ -217,7 +240,7 @@ export default function Specs({ slug, tick, panel }) {
           return (
             <div className="board-col" key={col.status}>
               <div className="board-col-head">
-                <StatusPill status={col.status} />
+                <StatusText status={col.status} />
                 <span className="mono muted">{filtering ? shown.length + '/' + cards.length : cards.length}</span>
               </div>
               {shown.map((s) => (
@@ -227,12 +250,13 @@ export default function Specs({ slug, tick, panel }) {
           );
         })}
       </div>
+      )}
 
       {filtering && specs.length > 0 && visible.size === 0 && (
         <p className="muted filter-empty">No specs match "{summary}".</p>
       )}
 
-      {unknown.length > 0 && unknown.some((s) => visible.has(s.file)) && (
+      {layout === 'board' && unknown.length > 0 && unknown.some((s) => visible.has(s.file)) && (
         <section className="card">
           <h3>Could not be parsed</h3>
           <p className="muted small">
@@ -249,17 +273,21 @@ export default function Specs({ slug, tick, panel }) {
   );
 }
 
+/** "Create agent" (SPEC-04 §A.2): a Claude Code session drafts an agent that
+ *  keeps the project in line with this spec. */
+function createAgentFrom(panel, spec) {
+  const p = panel && panel.current;
+  if (!p || !spec.id || !/^[A-Za-z0-9._-]+$/.test(spec.id)) return;
+  const id = p.openTab({ title: 'New agent', command: 'claude "/forge agent from ' + spec.id + '"' });
+  if (id) p.show('open');
+}
+
 function SpecCard({ spec, slug, words = [], snippet = null, panel = null }) {
-  // "Create agent" (SPEC-04 §A.2): a Claude Code session drafts an agent
-  // that keeps the project in line with this spec. Sits inside the card
-  // link, so it must not navigate.
+  // The button sits inside the card link, so it must not navigate.
   function createAgent(e) {
     e.preventDefault();
     e.stopPropagation();
-    const p = panel && panel.current;
-    if (!p || !spec.id || !/^[A-Za-z0-9._-]+$/.test(spec.id)) return;
-    const id = p.openTab({ title: 'New agent', command: 'claude "/forge agent from ' + spec.id + '"' });
-    if (id) p.show('open');
+    createAgentFrom(panel, spec);
   }
   return (
     <a className="card spec-card" href={fileLink(slug, 'specs/' + spec.file)}>

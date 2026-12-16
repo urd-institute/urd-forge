@@ -168,7 +168,7 @@ export default function Update() {
   if (state && state.disabled) {
     return (
       <div className="view">
-        <ViewHeader kicker="updates" title="Updates" />
+        <ViewHeader title="Updates" />
         <section className="card">
           <h3>Self-update is disabled here</h3>
           <p className="muted">
@@ -186,7 +186,7 @@ export default function Update() {
 
   return (
     <div className="view">
-      <ViewHeader kicker="updates" title="Updates">
+      <ViewHeader title="Updates">
         <p className="lede">
           Forge updates itself from{' '}
           <span className="mono">github.com/urd-institute/urd-forge</span>. An update is

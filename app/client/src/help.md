@@ -6,12 +6,12 @@ every project a command window for Claude Code. Forge never writes to your
 files: **the files are the database**, and you edit them in your editor or
 through an AI session.
 
-> New here? Open the **demo-coffee-log** project in the sidebar and click around —
+> New here? Pick the **Coffee Log** demo in the project picker at the top and click around —
 > it is a complete example of everything described below.
 
 ## 1. Create a project
 
-The fastest way: click **+ New project** in the sidebar, give the project a
+The fastest way: open the project picker and click **New project**, give the project a
 name and describe the idea. Forge scaffolds the document structure and opens
 the project's command window, where a Claude Code session automatically drafts
 the concept, roadmap and first specs from your description — you review and
@@ -51,7 +51,7 @@ Forge computes everything from the files, live:
   Ticking a box updates the progress bars everywhere, instantly.
 
 - **specs/*.md** — start each spec with YAML frontmatter. `status` drives the
-  spec board; dependencies are shown on the cards:
+  Specs screen, with its dependencies:
 
   ```yaml
   ---
@@ -60,7 +60,7 @@ Forge computes everything from the files, live:
   status: draft           # draft | approved | in-progress | done | superseded
   afhaenger_af: [SPEC-00] # or: depends_on
   blokkerer: []           # or: blocks
-  topics: [auth, ui]      # optional — filter chips on the spec board
+  topics: [auth, ui]      # optional — filter chips on the Specs screen
   ---
   ```
 
@@ -75,43 +75,55 @@ instead of breaking anything. Fix the format and it reappears.
 
 ## 3. The screens
 
-- **Overview** — README as front page, overall progress, open specs, recent
-  file activity and the concept timeline. This is also where you **pin**,
-  **export** or **archive** a project (see below).
+The bar at the top is the same everywhere. The **project picker** next to the
+logo shows the project you are in and its progress: click it to switch, type
+to find a project, use the arrow keys and Enter. *New project*, *All projects*
+and *Archive* are at the bottom of the picker. The project's own screens are
+the tabs below, and search, Help, Updates and Settings are on the right.
+
+- **Overview** — where the project stands: progress per phase with one cell
+  per step, the next steps, open specs, suggestions to review, the latest
+  decisions, the concept timeline and recent file activity. **README** shows
+  the front page; **Project options** is where you **pin**, **export** or
+  **archive** the project or give it a color scheme (see below).
 - **Roadmap** — phases with progress bars; every step links to ROADMAP.md.
-- **Specs** — the spec board: columns per status, cards with dependencies.
-  Click a card to read the rendered spec. **Import spec** takes a spec written
+- **Specs** — every spec as a **List** or a **Board** (Forge remembers which
+  you used last). The list has one row per spec: status, what it depends on
+  and blocks, each with its own status, the roadmap phase whose steps mention
+  it, and when the file last changed. Click a column heading to sort, or a
+  status above the list to see only those specs. The board has one column per
+  status. Click a spec to read it. **Import spec** takes a spec written
   elsewhere (e.g. drafted with Claude), assigns the next free SPEC number,
   normalises the frontmatter and files it — optionally handing it straight to
   Claude Code in the terminal to integrate into the roadmap.
 
-  The **filter field** narrows the board: type one or more words and only
+  The **filter field** narrows both views: type one or more words and only
   specs containing *all* of them — in the id, title, topics, dependencies
   or the spec's content — stay visible. Content hits show a short snippet
-  with the match highlighted; column headers show *shown/total*. `#word`
+  with the match highlighted; the board's column headers show *shown/total*. `#word`
   matches topics only. Every `topics` value in the project appears as a
   **chip** under the header — click chips to show specs with any of those
   topics (combined with the words). The filter is part of the URL
   (`…/specs?q=export&topic=auth`), so a reload or a shared link keeps it.
   Press `/` to jump to the field.
 
-  The rightmost column, **Superseded**, is for specs replaced by a newer
+  The status **Superseded** is for specs replaced by a newer
   one: set `status: superseded` and keep the file — it is history, and
   it no longer counts as open work.
 - **Decisions** — the ADR log from DOCS.md, newest first.
 - **Agents** — the project's agents and the suggestions they made (§6).
-  The badge on the menu entry counts open suggestions.
+  The badge on the tab counts open suggestions.
 - **Terminal** — the command window (next section).
-- **Search** (sidebar) — free text across every file in every project.
+- **Search** (top bar) — free text across every file in every project.
   Results link straight to the file.
-- **Settings** (sidebar, the ⚙ gear) — color theme (dark by default; light,
+- **Settings** (top bar) — color theme (dark by default; light,
   or follow the system), the **color scheme** (seven palettes, each with a light and a
   dark variant) and the terminal font size. Preferences are stored in the
   browser, so each browser keeps its own.
 
 ### A color scheme per project
 
-Every project's **Overview** has a *Color scheme* card. Pick a palette there
+Every project's **Overview** has *Project options → Color scheme*. Pick a palette there
 and Forge switches to it whenever you are inside that project — handy for
 telling projects apart at a glance. *Default* follows the scheme chosen on
 the Settings screen. The choice is stored in this browser, like the other
@@ -119,10 +131,11 @@ preferences; it is not written to the project's files.
 
 ### Archiving a project
 
-Done with a project for now? Click **Archive project** on its Overview screen.
-An archived project disappears from the sidebar and the home screen, but its
+Done with a project for now? Click **Project options →
+Archive project** on its Overview screen.
+An archived project disappears from the project picker and the home screen, but its
 files in `projects/` are untouched and still show up in search. An **Archive**
-link appears at the bottom of the project list whenever something is archived —
+link appears at the bottom of the project picker whenever something is archived —
 open it to see the archived projects and **Restore** any of them.
 
 The archive is remembered per installation (in `forge.state.json` next to
@@ -131,11 +144,11 @@ Updates screen: an archived project stays archived after an update.
 
 ### Pinning a project
 
-The projects you work on most can sit at the top of the list: click **Pin
-project** on a project's Overview screen. Pinned projects (marked ★) are
-listed first in the sidebar and on the home screen, above a thin divider, in
-alphabetical order; the rest follow alphabetically as before. **Unpin** on the
-same card puts it back. Like the archive, pins are remembered per
+The projects you work on most can sit at the top of the list: click **Project
+options → Pin project** on a project's Overview screen. Pinned projects (marked ★) are
+listed first in the project picker and on the home screen, above a thin divider, in
+alphabetical order; the rest follow alphabetically as before. **Unpin project**
+in the same menu puts it back. Like the archive, pins are remembered per
 installation in `forge.state.json`, so they survive updates.
 
 ### Exporting and importing a project
@@ -158,7 +171,7 @@ folder inside the zip is stripped automatically.
 ## 4. The terminal panel
 
 The terminal is a **panel docked at the bottom** of every screen, so Claude
-Code can work in it while you read the spec board, the roadmap or the
+Code can work in it while you read the specs, the roadmap or the
 decision log above. Each tab is a shell started in the project's folder —
 run anything you would run in a terminal, most importantly `claude` to start
 a Claude Code session that reads the project's CLAUDE.md and works
@@ -209,7 +222,7 @@ spec-driven from there.
   them to get it back. Forge keeps the terminal fitted to the panel, so no
   lines are ever cut off below the visible area.
 - The terminal's **font size** can be changed on the Settings screen (⚙ in
-  the sidebar). The new size applies to tabs opened from then on, and to all
+  the top bar). The new size applies to tabs opened from then on, and to all
   tabs after a reload — running sessions are untouched, and the scrollback
   is replayed at the new size.
 - Claude Code requires a global install (`npm install -g
@@ -428,7 +441,7 @@ Everything has defaults; the file may be empty.
 
 ## 9. Updating Forge
 
-**Updates** in the sidebar checks the official repository
+**Updates** in the top bar checks the official repository
 (github.com/urd-institute/urd-forge) for new versions. An update only installs
 when it applies cleanly: if you have local commits or changed files that the
 update would touch, Forge refuses, lists the files and changes nothing. Your

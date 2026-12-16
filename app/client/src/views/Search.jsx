@@ -12,7 +12,7 @@ export default function Search({ query, tick }) {
     <div className="view">
       <ViewHeader kicker="search · all projects" title={query ? `“${query}”` : 'Search'} />
 
-      {!query && <p className="muted">Type a query in the sidebar to search across every project file.</p>}
+      {!query && <p className="muted">Type a query in the top bar to search across every project file.</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
       {loading && query && <p className="muted">Searching…</p>}
 

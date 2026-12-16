@@ -12,11 +12,13 @@ files are the database; Forge reads them and never edits the ones you wrote.
 
 Developed by [URD Institute](https://urdinstitute.org).
 
-![Roadmap view](docs/screenshots/roadmap.jpg)
+![Project overview](docs/screenshots/overview.jpg)
 
 <details>
 <summary>More screenshots</summary>
 
+![Spec list](docs/screenshots/specs.jpg)
+![Roadmap](docs/screenshots/roadmap.jpg)
 ![Project list](docs/screenshots/home.jpg)
 ![Terminal panel](docs/screenshots/terminal.jpg)
 ![Agents and suggestions](docs/screenshots/agents.jpg)
@@ -82,13 +84,13 @@ Every folder under `projects/` is a project. Forge understands the
 
 ```
 projects/<slug>/
-├── README.md        # orientation — shown as the project front page
+├── README.md        # orientation — summary and README on the Overview
 ├── CLAUDE.md        # AI instructions (template in templates/CLAUDE.md)
 ├── CONCEPT.md       # canonical concept + "## Changelog" section → timeline
 ├── ROADMAP.md       # "## Fase N — name" phases, "- [ ]" steps → progress
 ├── DOCS.md          # living docs; "### ADR-…" headings → decision log
 ├── DESIGN.md        # optional: design tokens and components
-├── specs/           # SPEC-xx-<slug>.md with YAML frontmatter → spec board
+├── specs/           # SPEC-xx-<slug>.md with YAML frontmatter → Specs screen
 ├── agents/          # agent definitions (*.md); standard agents installed by Forge
 │   └── suggestions/ # S-NNN-<slug>.md written by agent runs → Agents screen
 └── .forge/          # Forge's generated cache — never hand-edited
@@ -103,7 +105,7 @@ titel: My area          # or: title
 status: draft           # draft | approved | in-progress | done | superseded
 afhaenger_af: [SPEC-00] # or: depends_on
 blokkerer: []           # or: blocks
-topics: [auth, ui]      # optional: filter chips on the spec board
+topics: [auth, ui]      # optional: filter chips on the Specs screen
 ---
 ```
 
@@ -125,17 +127,21 @@ instead of breaking the UI.
 
 ## Screens
 
+A bar at the top of every screen holds the **project picker** (search, arrow
+keys, progress per project), the project's tabs, search and settings.
+
 1. **Project list** — all projects with overall progress and open-suggestion
    counts, plus a **dev servers** panel: every `http://localhost:…` URL
    printed in a terminal tab (or declared in the config) is probed and
    listed with its project and an up/down state
-2. **Project overview** — README, progress, recent activity, open specs;
-   pin the project to the top of the list, give it its own color scheme,
-   export it as a zip, or archive it
+2. **Project overview** — progress per phase, next steps, open specs,
+   suggestions to review, latest decisions and recent activity, with the
+   README one click away; pin the project to the top of the list, give it its
+   own color scheme, export it as a zip, or archive it
 3. **Roadmap** — phases with progress bars; every step links to its source file
-4. **Spec board** — specs by status with dependencies; click for rendered
-   markdown. A filter field and topic chips narrow the board (kept in the
-   URL); **Import spec** files a spec drafted elsewhere under the next free
+4. **Specs** — a sortable list (status, dependencies, roadmap phase, last
+   change) or a board by status; click for rendered markdown. A filter field
+   and topic chips narrow both (kept in the URL); **Import spec** files a spec drafted elsewhere under the next free
    number and can hand it to Claude Code to integrate into the roadmap
 5. **Search** — free text across all files in all projects
 6. **Terminal panel** — docked at the bottom of every screen, with several
@@ -152,7 +158,7 @@ instead of breaking the UI.
    the documents), or import a project zip exported from another Forge
    installation
 10. **Archive** — archived projects stay on disk and in search but leave the
-    sidebar; restore them here
+    project picker; restore them here
 11. **Settings** — light/dark/system theme, seven color schemes (each with a
     light and dark variant) and the terminal font size, stored per browser
 12. **Updates** — checks github.com/urd-institute/urd-forge for new versions

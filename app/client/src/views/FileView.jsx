@@ -12,7 +12,7 @@ export default function FileView({ slug, path, tick }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker={'file · ' + slug} title={path} />
+      <ViewHeader title={path} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {data && (
         <section className="card">

@@ -44,7 +44,7 @@ export default function ImportSpec({ slug }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker={'import spec · ' + slug} title="Import a spec">
+      <ViewHeader title="Import a spec">
         <p className="lede">
           Paste a spec written elsewhere — for example drafted with Claude — or choose a
           markdown file. Forge assigns the next free SPEC number, normalises the

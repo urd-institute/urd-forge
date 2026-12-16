@@ -145,7 +145,7 @@ export default function NewProject() {
 
   return (
     <div className="view">
-      <ViewHeader kicker="new project" title="Start a new project">
+      <ViewHeader title="Start a new project">
         <p className="lede">
           Describe the idea — Forge scaffolds the document structure, opens the project's
           command window and starts a Claude Code session that drafts the concept, roadmap

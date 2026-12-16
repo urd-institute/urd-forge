@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { ProgressBar, ViewHeader, timeAgo } from '../components/bits.jsx';
+import { ProgressBar, ViewHeader, plainText, timeAgo } from '../components/bits.jsx';
 
 function DevServers() {
   const [servers, setServers] = useState(null);
@@ -60,7 +60,7 @@ function DevServers() {
 export default function Home({ projects }) {
   return (
     <div className="view">
-      <ViewHeader kicker="urd forge" title="The forge for spec-driven work">
+      <ViewHeader title="The forge for spec-driven work">
         <p className="lede">
           Forge reads your project files — it never writes them. Pick a project to see its
           roadmap, specs and decisions, or open its command window. New to Forge?{' '}
@@ -81,7 +81,7 @@ export default function Home({ projects }) {
               )}
               {p.name}
             </h3>
-            {p.summary && <p className="muted clamp">{p.summary}</p>}
+            {p.summary && <p className="muted clamp">{plainText(p.summary)}</p>}
             {p.progress != null ? <ProgressBar pct={p.progress} /> : <span className="muted mono">no roadmap</span>}
             <div className="card-meta mono">
               {p.specCount} spec{p.specCount === 1 ? '' : 's'}

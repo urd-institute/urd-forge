@@ -5,7 +5,7 @@ import { Markdown, ViewHeader } from '../components/bits.jsx';
 export default function Help() {
   return (
     <div className="view">
-      <ViewHeader kicker="help" title="How to use URD Forge" />
+      <ViewHeader title="How to use URD Forge" />
       <section className="card">
         <Markdown text={helpText} />
       </section>

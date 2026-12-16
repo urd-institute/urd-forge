@@ -12,7 +12,7 @@ export default function Roadmap({ slug, tick }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker={'roadmap · ' + slug} title="Roadmap">
+      <ViewHeader title="Roadmap">
         {roadmap && roadmap.pct != null && (
           <div className="header-progress">
             <ProgressBar pct={roadmap.pct} />

@@ -12,7 +12,7 @@ export default function Decisions({ slug, tick }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker={'decision log · ' + slug} title="Decisions">
+      <ViewHeader title="Decisions">
         <a className="source-link mono" href={fileLink(slug, 'DOCS.md')}>
           source: DOCS.md
         </a>

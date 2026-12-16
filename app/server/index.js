@@ -273,7 +273,7 @@ api.get('/projects/:slug', (req, res) => {
 });
 
 api.post('/projects/:slug/pin', (req, res) => {
-  // Pinned projects are listed first in the sidebar and on the home screen.
+  // Pinned projects are listed first in the project picker and on the home screen.
   // Local installation state, like archiving.
   const project = store.get(req.params.slug);
   if (!project) return res.status(404).json({ error: 'Unknown project' });

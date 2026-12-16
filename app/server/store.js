@@ -55,6 +55,14 @@ function walkFiles(dir, base, out, depth = 0) {
   return out;
 }
 
+function mtimeOf(file) {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return null; // vanished mid-scan
+  }
+}
+
 export function parseProject(projectsDir, slug) {
   const dir = path.join(projectsDir, slug);
   const read = (name) => readIfExists(path.join(dir, name));
@@ -76,7 +84,8 @@ export function parseProject(projectsDir, slug) {
     const text = readIfExists(path.join(specsDir, file));
     if (text == null) continue;
     try {
-      specs.push(parseSpec(text, file));
+      // mtime: the "Updated" column of the spec list (SPEC-05 §1.4).
+      specs.push({ ...parseSpec(text, file), mtime: mtimeOf(path.join(specsDir, file)) });
     } catch (err) {
       specs.push({ file, id: null, title: file, status: 'unknown', dependsOn: [], blocks: [], topics: [], excerpt: null, parseError: 'Could not be parsed: ' + err.message });
     }

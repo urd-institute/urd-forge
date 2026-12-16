@@ -5,7 +5,7 @@
  * stays hand-edited; this file is written by Forge only.
  *
  * Holds the archived projects and the pinned ones (listed first in the
- * sidebar and on the home screen).
+ * project picker and on the home screen).
  */
 import fs from 'node:fs';
 import path from 'node:path';

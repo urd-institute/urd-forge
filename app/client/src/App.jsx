@@ -15,7 +15,7 @@ import Update from './views/Update.jsx';
 import Settings from './views/Settings.jsx';
 import Archive from './views/Archive.jsx';
 import Agents from './views/Agents.jsx';
-import { ProgressBar } from './components/bits.jsx';
+import TopBar from './components/TopBar.jsx';
 import { getSetting, onSettingsChange, schemeFor } from './settings.js';
 
 function parseHash() {
@@ -35,18 +35,6 @@ function parseHash() {
   if (parts[0] === 'settings') return { view: 'settings', slug: null, query };
   return { view: 'home', slug: null, query };
 }
-
-const NAV = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'roadmap', label: 'Roadmap' },
-  { key: 'specs', label: 'Specs' },
-  { key: 'decisions', label: 'Decisions' },
-  // Agents and their suggestions (SPEC-04); the badge counts open suggestions.
-  { key: 'agents', label: 'Agents' },
-  // Opens the terminal panel at its remembered height (default: half the
-  // window, so the screen behind stays readable) — the route is an alias.
-  { key: 'terminal', label: 'Terminal' },
-];
 
 const BRIEF_COMMAND = 'claude "Read .forge/brief.md and follow the instructions in it."';
 
@@ -89,7 +77,6 @@ export default function App() {
   const [route, setRoute] = useState(parseHash);
   const [projects, setProjects] = useState([]);
   const [tick, setTick] = useState(0); // bumped on file-watcher events → views refetch
-  const [searchDraft, setSearchDraft] = useState('');
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [version, setVersion] = useState('');
   // The terminal panel follows the selected project; on screens without one
@@ -157,110 +144,22 @@ export default function App() {
     []
   );
 
-  // Archived projects (local installation state) stay out of the sidebar and
-  // the home screen; they are reachable through the Archive link instead.
+  // Archived projects (local installation state) stay out of the project
+  // picker and the home screen; they are reachable through the Archive link instead.
   const activeProjects = projects.filter((p) => !p.archived);
   const archivedProjects = projects.filter((p) => p.archived);
 
-  function submitSearch(e) {
-    e.preventDefault();
-    if (searchDraft.trim()) location.hash = '#/search?q=' + encodeURIComponent(searchDraft.trim());
-  }
-
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <a className="brand" href="#/">
-          <span className="brand-mark">⌘</span>
-          <span>
-            URD <em>FORGE</em>
-          </span>
-        </a>
+      <TopBar
+        route={route}
+        projects={activeProjects}
+        archivedCount={archivedProjects.length}
+        current={projects.find((p) => p.slug === route.slug) || null}
+        updateAvailable={updateAvailable}
+        version={version}
+      />
 
-        <form className="search-form" onSubmit={submitSearch}>
-          <input
-            type="search"
-            placeholder="Search all projects…"
-            value={searchDraft}
-            onChange={(e) => setSearchDraft(e.target.value)}
-          />
-        </form>
-
-        <div className="side-section">Projects</div>
-        <nav className="project-list">
-          {activeProjects.map((p, i) => (
-            <React.Fragment key={p.slug}>
-              {/* The server lists pinned projects first; mark where they end. */}
-              {i > 0 && activeProjects[i - 1].pinned && !p.pinned && <div className="pin-divider" />}
-              <a
-                href={'#/p/' + encodeURIComponent(p.slug)}
-                className={'project-item' + (route.slug === p.slug ? ' active' : '') + (p.pinned ? ' pinned' : '')}
-              >
-                <span className="project-name">
-                  {p.pinned && (
-                    <span className="pin-mark" title="Pinned to the top">
-                      ★
-                    </span>
-                  )}
-                  {p.name}
-                </span>
-                {p.progress != null && <ProgressBar pct={p.progress} slim />}
-              </a>
-              {route.slug === p.slug && (
-                <nav className="view-nav">
-                  {NAV.map((n) => (
-                    <a
-                      key={n.key}
-                      href={'#/p/' + encodeURIComponent(p.slug) + (n.key === 'overview' ? '' : '/' + n.key)}
-                      className={route.view === n.key ? 'active' : ''}
-                    >
-                      {n.label}
-                      {n.key === 'agents' && p.openSuggestionCount > 0 && (
-                        <span className="nav-badge mono" title={p.openSuggestionCount + ' open suggestion(s)'}>
-                          {p.openSuggestionCount}
-                        </span>
-                      )}
-                    </a>
-                  ))}
-                </nav>
-              )}
-            </React.Fragment>
-          ))}
-          {activeProjects.length === 0 && (
-            <div className="muted pad">No projects found in /projects.</div>
-          )}
-          <a href="#/new" className={'new-project-link' + (route.view === 'new' ? ' active' : '')}>
-            <span className="mono">+</span> New project
-          </a>
-          {archivedProjects.length > 0 && (
-            <a
-              href="#/archive"
-              className={'new-project-link archive-link' + (route.view === 'archive' ? ' active' : '')}
-            >
-              <span className="mono">▣</span> Archive ({archivedProjects.length})
-            </a>
-          )}
-        </nav>
-
-        <nav className="side-help">
-          <a href="#/help" className={route.view === 'help' ? 'active' : ''}>
-            <span className="help-mark mono">?</span> Help — using Forge
-          </a>
-          <a href="#/updates" className={route.view === 'updates' ? 'active' : ''}>
-            <span className="help-mark mono">↻</span> Updates
-            {updateAvailable && <span className="update-dot" title="Update available" />}
-          </a>
-          <a href="#/settings" className={route.view === 'settings' ? 'active' : ''}>
-            <span className="help-mark mono">⚙</span> Settings
-          </a>
-        </nav>
-
-        <div className="side-footer">
-          <span>
-            <span className="mono">urd-forge{version ? ' v' + version : ''}</span> · URD Institute
-          </span>
-        </div>
-      </aside>
 
       <main className="content">
         <div className="content-view">

@@ -41,7 +41,7 @@ export default function Settings() {
 
   return (
     <div className="view view-settings">
-      <ViewHeader kicker="preferences · this browser" title="Settings" />
+      <ViewHeader title="Settings" />
 
       <section className="settings-section">
         <h2>Appearance</h2>

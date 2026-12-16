@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ProgressBar, ViewHeader, ErrorNote, timeAgo } from '../components/bits.jsx';
+import { ProgressBar, ViewHeader, ErrorNote, plainText, timeAgo } from '../components/bits.jsx';
 
 export default function Archive({ projects, onChanged }) {
   const [busy, setBusy] = useState(null);
@@ -24,9 +24,9 @@ export default function Archive({ projects, onChanged }) {
 
   return (
     <div className="view">
-      <ViewHeader kicker="archive" title="Archived projects">
+      <ViewHeader title="Archived projects">
         <p className="lede">
-          Archived projects are hidden from the sidebar and the home screen, but their files in{' '}
+          Archived projects are hidden from the project picker and the home screen, but their files in{' '}
           <code>projects/</code> are untouched and still searchable. Restore a project to bring it
           back.
         </p>
@@ -44,7 +44,7 @@ export default function Archive({ projects, onChanged }) {
                 <a className="archive-name" href={'#/p/' + encodeURIComponent(p.slug)}>
                   {p.name}
                 </a>
-                {p.summary && <p className="muted clamp small">{p.summary}</p>}
+                {p.summary && <p className="muted clamp small">{plainText(p.summary)}</p>}
                 <div className="card-meta mono">
                   {p.specCount} spec{p.specCount === 1 ? '' : 's'}
                   {p.progress != null && ` · ${Math.round(p.progress)}%`}

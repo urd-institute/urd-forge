@@ -1,190 +1,294 @@
-import React from 'react';
-import { api } from '../api.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { api, apiPost } from '../api.js';
 import {
-  ProgressBar,
-  StatusPill,
+  StatusText,
+  StepCells,
   Markdown,
-  ViewHeader,
   ErrorNote,
   useFetch,
+  useDismiss,
   fileLink,
   timeAgo,
+  splitPhase,
+  plainText,
   SchemePicker,
 } from '../components/bits.jsx';
 import { projectScheme, setSetting } from '../settings.js';
 
+const base = (slug) => '#/p/' + encodeURIComponent(slug);
+
+/** The project screen (SPEC-05 §1.3): where the project stands, what comes
+ *  next, and what needs a decision. The README is one click away. */
 export default function Overview({ slug, tick, onChanged }) {
   const { data: project, error } = useFetch(() => api('/projects/' + encodeURIComponent(slug)), [slug, tick]);
-  const { data: readme } = useFetch(
-    () => api('/projects/' + encodeURIComponent(slug) + '/file?path=README.md').catch(() => null),
-    [slug, tick]
-  );
-  const [scheme, setScheme] = React.useState(() => projectScheme(slug));
-  React.useEffect(() => setScheme(projectScheme(slug)), [slug]);
-  function pickScheme(key) {
-    setScheme(key);
-    setSetting('scheme:' + slug, key || '');
-  }
-  const [archiveBusy, setArchiveBusy] = React.useState(false);
-  const [archiveError, setArchiveError] = React.useState(null);
-  const [pinBusy, setPinBusy] = React.useState(false);
-  const [pinError, setPinError] = React.useState(null);
-
-  async function setArchived(archived) {
-    setArchiveBusy(true);
-    setArchiveError(null);
-    try {
-      const res = await fetch('/api/projects/' + encodeURIComponent(slug) + '/archive', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ archived }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || res.statusText);
-      onChanged && onChanged();
-    } catch (err) {
-      setArchiveError(err.message);
-    }
-    setArchiveBusy(false);
-  }
-
-  async function setPinned(pinned) {
-    setPinBusy(true);
-    setPinError(null);
-    try {
-      const res = await fetch('/api/projects/' + encodeURIComponent(slug) + '/pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pinned }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || res.statusText);
-      onChanged && onChanged();
-    } catch (err) {
-      setPinError(err.message);
-    }
-    setPinBusy(false);
-  }
+  const [showReadme, setShowReadme] = useState(false);
+  useEffect(() => setShowReadme(false), [slug]);
 
   if (error) return <ErrorNote>{error}</ErrorNote>;
-  if (!project) return <div className="view muted">Loading…</div>;
+  // `useFetch` keeps the previous project while the next one loads.
+  if (!project || project.slug !== slug) return <div className="view muted">Loading…</div>;
+
+  const adrs = [...(project.adrs || [])].reverse().slice(0, 3);
+  const suggestions = (project.suggestions || []).filter((s) => s.status === 'open');
+  const timeline = project.changelog.slice(-3).reverse();
 
   return (
-    <div className="view">
-      <ViewHeader kicker={'project · ' + slug} title={project.name}>
-        {project.progress != null && (
-          <div className="header-progress">
-            <ProgressBar pct={project.progress} />
-          </div>
-        )}
-      </ViewHeader>
-
-      <div className="columns">
-        <div className="col-main">
-          {readme ? (
-            <section className="card">
-              <Markdown text={readme.content} />
-            </section>
-          ) : (
-            <ErrorNote>No README.md — this folder does not follow the Forge format yet.</ErrorNote>
+    <div className="view overview">
+      <header className="overview-head">
+        <div>
+          <h1>{project.name}</h1>
+          {project.summary && <p className="lede clamp">{plainText(project.summary)}</p>}
+        </div>
+        <div className="overview-actions">
+          {project.hasReadme && (
+            <button type="button" className="button" aria-expanded={showReadme} onClick={() => setShowReadme(!showReadme)}>
+              {showReadme ? 'Hide README' : 'README'}
+            </button>
           )}
+          {project.hasConcept && (
+            <a className="button" href={fileLink(slug, 'CONCEPT.md')}>
+              Concept
+            </a>
+          )}
+          <ProjectMenu project={project} onChanged={onChanged} />
+        </div>
+      </header>
+
+      {!project.hasReadme && <ErrorNote>No README.md — this folder does not follow the Forge format yet.</ErrorNote>}
+      {showReadme && <Readme slug={slug} tick={tick} />}
+
+      <Progress slug={slug} roadmap={project.roadmap} />
+
+      <div className="overview-columns">
+        <div>
+          <NextSteps slug={slug} roadmap={project.roadmap} />
+          <section>
+            <div className="section-head">
+              <h2>Open specs</h2>
+              <a href={base(slug) + '/specs'}>See all specs</a>
+            </div>
+            <ul className="rows">
+              {project.openSpecs.map((s) => (
+                <li key={s.file}>
+                  <span className="mono row-id">{s.id || s.file}</span>
+                  <a className="row-main strong" href={fileLink(slug, 'specs/' + s.file)}>
+                    {s.title || s.file}
+                  </a>
+                  <StatusText status={s.status} />
+                </li>
+              ))}
+              {project.openSpecs.length === 0 && <li className="muted">No open specs in this project.</li>}
+            </ul>
+          </section>
         </div>
 
-        <div className="col-side">
-          {project.openSpecs.length > 0 && (
-            <section className="card">
-              <h3>Open specs</h3>
-              <ul className="plain-list">
-                {project.openSpecs.map((s) => (
+        <div>
+          {suggestions.length > 0 && (
+            <section className="card attention">
+              <div className="section-head">
+                <h2>
+                  {suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'} to review
+                </h2>
+                <a href={base(slug) + '/agents/suggestions'}>Review</a>
+              </div>
+              <ul className="rows">
+                {suggestions.slice(0, 3).map((s) => (
                   <li key={s.file}>
-                    <a href={fileLink(slug, 'specs/' + s.file)}>
-                      <span className="mono">{s.id || s.file}</span> {s.title && '— ' + s.title}
-                    </a>{' '}
-                    <StatusPill status={s.status} />
+                    <span className="row-main">
+                      {plainText(s.title)}
+                      {s.agent && <span className="row-sub">{s.agent}</span>}
+                    </span>
                   </li>
                 ))}
               </ul>
             </section>
           )}
-
-          <section className="card">
-            <h3>Recent activity</h3>
-            <ul className="plain-list mono small">
-              {project.recentFiles.map((f) => (
+          {adrs.length > 0 && (
+            <section>
+              <div className="section-head">
+                <h2>Latest decisions</h2>
+                <a href={base(slug) + '/decisions'}>See all {project.adrs.length}</a>
+              </div>
+              <ul className="rows">
+                {adrs.map((a) => (
+                  <li key={a.id + a.line}>
+                    <span className="mono row-id">{a.id}</span>
+                    <span className="row-main">{plainText(a.title)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {timeline.length > 0 && (
+            <section>
+              <div className="section-head">
+                <h2>Concept timeline</h2>
+                <a href={fileLink(slug, 'CONCEPT.md')}>Open</a>
+              </div>
+              <ul className="rows">
+                {timeline.map((e, i) => (
+                  <li key={i}>
+                    {e.label && <span className="mono row-id">{e.label}</span>}
+                    <span className="row-main">
+                      <span className="clamp">{plainText(e.text)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section>
+            <div className="section-head">
+              <h2>Recent activity</h2>
+            </div>
+            <ul className="rows">
+              {project.recentFiles.slice(0, 6).map((f) => (
                 <li key={f.path}>
-                  <a href={fileLink(slug, f.path)}>{f.path}</a>
-                  <span className="muted"> · {timeAgo(f.mtime)}</span>
+                  <a className="row-main mono small" href={fileLink(slug, f.path)}>
+                    {f.path}
+                  </a>
+                  <span className="row-sub nowrap">{timeAgo(f.mtime)}</span>
                 </li>
               ))}
             </ul>
           </section>
-
-          <section className="card">
-            <h3>{project.pinned ? 'Pinned' : 'Pin to the top'}</h3>
-            <p className="muted small">
-              {project.pinned
-                ? 'This project is listed first in the sidebar and on the home screen (★).'
-                : 'Lists the project first in the sidebar and on the home screen, ahead of the alphabetical list.'}
-            </p>
-            <button className="preset" onClick={() => setPinned(!project.pinned)} disabled={pinBusy}>
-              {pinBusy ? 'Working…' : project.pinned ? 'Unpin project' : 'Pin project'}
-            </button>
-            {pinError && <p className="error-note small">{pinError}</p>}
-          </section>
-
-          <section className="card">
-            <h3>Export</h3>
-            <p className="muted small">
-              Downloads the project folder as a zip — documents, specs and git history included;{' '}
-              <span className="mono">node_modules</span> and the <span className="mono">.forge</span> cache are
-              left out. Import it into another Forge installation from its <em>New project</em> screen.
-            </p>
-            <div className="card-actions">
-              <a className="preset" href={'/api/projects/' + encodeURIComponent(slug) + '/export'} download>
-                Export project (.zip)
-              </a>
-            </div>
-          </section>
-
-          <section className="card">
-            <h3>{project.archived ? 'Archived' : 'Archive'}</h3>
-            <p className="muted small">
-              {project.archived
-                ? 'This project is archived: hidden from the sidebar and the home screen. Its files are untouched.'
-                : 'Hides the project from the sidebar and the home screen — the files are untouched, and you can restore it from the Archive link at any time.'}
-            </p>
-            <button
-              className="preset"
-              onClick={() => setArchived(!project.archived)}
-              disabled={archiveBusy}
-            >
-              {archiveBusy ? 'Working…' : project.archived ? 'Restore project' : 'Archive project'}
-            </button>
-            {archiveError && <p className="error-note small">{archiveError}</p>}
-          </section>
-
-          <section className="card">
-            <h3>Color scheme</h3>
-            <p className="muted small">
-              Give this project its own palette, so you can tell projects apart at a glance. "Default" follows
-              the scheme on the Settings screen. Stored in this browser.
-            </p>
-            <SchemePicker value={scheme} onChange={pickScheme} allowInherit />
-          </section>
-
-          {project.changelog.length > 0 && (
-            <section className="card">
-              <h3>Concept timeline</h3>
-              <ul className="timeline">
-                {project.changelog.slice(-6).reverse().map((e, i) => (
-                  <li key={i}>
-                    {e.label && <span className="mono muted">{e.label} </span>}
-                    {e.text}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Readme({ slug, tick }) {
+  const { data, error } = useFetch(() => api('/projects/' + encodeURIComponent(slug) + '/file?path=README.md'), [slug, tick]);
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  return <section className="card">{data ? <Markdown text={data.content} /> : <span className="muted">Loading…</span>}</section>;
+}
+
+function Progress({ slug, roadmap }) {
+  if (!roadmap) return <ErrorNote>No ROADMAP.md in this project, so there is no progress to show.</ErrorNote>;
+  if (roadmap.parseError) return <ErrorNote>ROADMAP.md could not be parsed: {roadmap.parseError}</ErrorNote>;
+  const phases = roadmap.phases.filter((p) => p.total > 0);
+  if (phases.length === 0) {
+    return (
+      <ErrorNote>
+        ROADMAP.md has no steps yet. Write them as <code>- [ ] step</code> under a phase heading.
+      </ErrorNote>
+    );
+  }
+  const now = phases.find((p) => p.done < p.total);
+  const { no, name } = splitPhase(now && now.title);
+  return (
+    <section className="card phase-track" aria-label="Progress by phase">
+      <div className="track-head">
+        <h2>{now ? (no ? no + ': ' : '') + name : 'Every step is done'}</h2>
+        <span className="muted">
+          {roadmap.done} of {roadmap.total} steps done
+        </span>
+      </div>
+      <div className="track-phases">
+        {phases.map((p, i) => {
+          const t = splitPhase(p.title);
+          return (
+            <a key={i} href={base(slug) + '/roadmap'} className={p === now ? 'now' : ''} style={{ flexGrow: p.total }} title={p.title}>
+              <StepCells done={p.done} total={p.total} />
+              <span className="track-name">{t.name}</span>
+              <span className="row-sub">
+                {t.no ? t.no + ', ' : ''}
+                {p.done}/{p.total}
+              </span>
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function NextSteps({ slug, roadmap }) {
+  if (!roadmap || !roadmap.phases) return null;
+  const next = [];
+  for (const p of roadmap.phases) {
+    for (const item of p.items) if (!item.done) next.push({ ...item, phase: splitPhase(p.title) });
+  }
+  if (next.length === 0) return null;
+  return (
+    <section>
+      <div className="section-head">
+        <h2>Next steps</h2>
+        <a href={base(slug) + '/roadmap'}>See the roadmap</a>
+      </div>
+      <ul className="rows">
+        {next.slice(0, 4).map((s) => (
+          <li key={s.line}>
+            <span className="step-box" aria-hidden="true" />
+            <span className="row-main">
+              <span className="clamp">{plainText(s.text)}</span>
+            </span>
+            <span className="row-sub nowrap">{s.phase.no}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Pin, export, archive and color scheme — settings about the project, not
+ *  its state, so they stay off the page itself (SPEC-05 §1.3). */
+function ProjectMenu({ project, onChanged }) {
+  const { slug } = project;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [scheme, setScheme] = useState(() => projectScheme(slug));
+  const wrap = useRef(null);
+  useDismiss(wrap, open, () => setOpen(false));
+  useEffect(() => setScheme(projectScheme(slug)), [slug]);
+
+  async function change(what, body) {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiPost('/projects/' + encodeURIComponent(slug) + '/' + what, body);
+      if (onChanged) onChanged();
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy(false);
+  }
+  function pickScheme(key) {
+    setScheme(key);
+    setSetting('scheme:' + slug, key || '');
+  }
+
+  return (
+    <div className="project-menu" ref={wrap}>
+      <button type="button" className="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Project options
+      </button>
+      {open && (
+        <div className="popover" role="dialog" aria-label="Project options">
+          <button type="button" className="menu-item" disabled={busy} onClick={() => change('pin', { pinned: !project.pinned })}>
+            {project.pinned ? 'Unpin project' : 'Pin project'}
+            <span className="row-sub">{project.pinned ? 'Now listed first in the project picker' : 'List it first in the project picker'}</span>
+          </button>
+          <a className="menu-item" href={'/api/projects/' + encodeURIComponent(slug) + '/export'} download>
+            Export project (.zip)
+            <span className="row-sub">Documents, specs and git history, without node_modules</span>
+          </a>
+          <button type="button" className="menu-item" disabled={busy} onClick={() => change('archive', { archived: !project.archived })}>
+            {project.archived ? 'Restore project' : 'Archive project'}
+            <span className="row-sub">
+              {project.archived ? 'Show it in the project picker again' : 'Hide it from the project picker. Its files are untouched'}
+            </span>
+          </button>
+          <div className="menu-section">
+            <h3>Color scheme</h3>
+            <SchemePicker value={scheme} onChange={pickScheme} allowInherit />
+            <p className="row-sub">Stored in this browser.</p>
+          </div>
+          {error && <p className="error-note small">{error}</p>}
+        </div>
+      )}
     </div>
   );
 }
