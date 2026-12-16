@@ -5,7 +5,9 @@
  * Before touching anything we check (1) that the installation has no local
  * commits the update lacks, and (2) that no locally modified or untracked
  * file overlaps with the files the update changes. Any overlap → refuse with
- * the file list, and nothing on disk is changed. The user's projects live in
+ * the file list, and nothing on disk is changed. The one exception is
+ * package-lock.json: npm rewrites it by itself, so a local change there is
+ * put back before the update. The user's projects live in
  * projects/ and are untracked, so they are never touched by an update.
  */
 import { execFile } from 'node:child_process';
@@ -13,6 +15,9 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 
 const execFileP = promisify(execFile);
+
+/** Written by npm, not by the user: never a reason to refuse an update. */
+const LOCKFILE = 'package-lock.json';
 
 export class UpdateError extends Error {
   constructor(status, message) {
@@ -73,7 +78,7 @@ export function createUpdater(rootDir, version) {
           .flatMap((l) => l.slice(3).split(' -> '))
           .map((s) => s.trim().replace(/^"|"$/g, ''))
           .filter(Boolean);
-        conflicts = [...new Set(localFiles.filter((f) => incoming.has(f)))];
+        conflicts = [...new Set(localFiles.filter((f) => f !== LOCKFILE && incoming.has(f)))];
       }
 
       state = { checkedAt: Date.now(), available: behind > 0, behind, ahead, commits, conflicts, error: null, current };
@@ -104,6 +109,10 @@ export function createUpdater(rootDir, version) {
     }
 
     const steps = [];
+    if (await git('status', '--porcelain', '--', LOCKFILE)) {
+      await git('checkout', 'HEAD', '--', LOCKFILE);
+      steps.push(LOCKFILE + ': local npm changes put back');
+    }
     await git('pull', '--ff-only', 'origin', state.current.branch);
     steps.push('git pull (fast-forward): ok');
 
