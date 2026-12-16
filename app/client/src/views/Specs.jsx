@@ -81,6 +81,12 @@ export default function Specs({ slug, tick, panel }) {
     setLayout(key);
     setSetting('specs-layout', key);
   }
+  // The topic chips are hidden until asked for; remembered per browser.
+  const [showTopics, setShowTopics] = useState(() => getSetting('specs-topics', 'off') === 'on');
+  function toggleTopics() {
+    setShowTopics(!showTopics);
+    setSetting('specs-topics', showTopics ? 'off' : 'on');
+  }
 
   // Filter state lives in the URL so it survives reload and can be shared.
   useEffect(() => {
@@ -133,6 +139,8 @@ export default function Specs({ slug, tick, panel }) {
   for (const s of specs) for (const t of s.topics || []) topicCounts.set(t, (topicCounts.get(t) || 0) + 1);
   const allTopics = [...topicCounts.keys()].sort();
   const activeTopics = topics.filter((t) => topicCounts.has(t));
+  // Hidden chips must never hide an active filter: those in use always show.
+  const shownTopics = showTopics ? allTopics : allTopics.filter((t) => activeTopics.includes(t));
 
   const toggleTopic = (t) => setTopics(activeTopics.includes(t) ? activeTopics.filter((x) => x !== t) : [...activeTopics, t]);
 
@@ -182,6 +190,17 @@ export default function Specs({ slug, tick, panel }) {
               </button>
             )}
           </span>
+          {allTopics.length > 0 && (
+            <button
+              type="button"
+              className="button topics-toggle"
+              aria-pressed={showTopics}
+              onClick={toggleTopics}
+              title={showTopics ? 'Hide the topic chips' : 'Show the topic chips'}
+            >
+              Topics <span className="count">{allTopics.length}</span>
+            </button>
+          )}
           <span className="spec-filter-hint">words match id, title, topics and content · #topic · press / to focus</span>
           <span className="segmented" role="group" aria-label="Layout">
             <button type="button" aria-pressed={layout === 'list'} onClick={() => pickLayout('list')}>
@@ -197,9 +216,9 @@ export default function Specs({ slug, tick, panel }) {
         </div>
       </ViewHeader>
 
-      {allTopics.length > 0 && (
+      {shownTopics.length > 0 && (
         <div className="topic-chips">
-          {allTopics.map((t) => (
+          {shownTopics.map((t) => (
             <button
               key={t}
               className={'topic-chip' + (activeTopics.includes(t) ? ' active' : '')}

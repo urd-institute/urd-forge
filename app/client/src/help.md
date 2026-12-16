@@ -101,9 +101,11 @@ the tabs below, and search, Help, Updates and Settings are on the right.
   specs containing *all* of them — in the id, title, topics, dependencies
   or the spec's content — stay visible. Content hits show a short snippet
   with the match highlighted; the board's column headers show *shown/total*. `#word`
-  matches topics only. Every `topics` value in the project appears as a
-  **chip** under the header — click chips to show specs with any of those
-  topics (combined with the words). The filter is part of the URL
+  matches topics only. **Topics** next to the field shows or hides a **chip**
+  for every `topics` value in the project (hidden at first; your choice is
+  remembered) — click chips to show specs with any of those topics (combined
+  with the words). A chip you filter by stays visible when the rest are
+  hidden. The filter is part of the URL
   (`…/specs?q=export&topic=auth`), so a reload or a shared link keeps it.
   Press `/` to jump to the field.
 

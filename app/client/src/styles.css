@@ -747,6 +747,8 @@ code { font-family: var(--mono); background: var(--paper-deep); padding: 1px 4px
 }
 .spec-filter-clear:hover { color: var(--ember-deep); }
 .spec-filter-hint { font-size: 12px; color: var(--ink-faint); }
+.topics-toggle[aria-pressed='true'] { background: var(--paper-deep); font-weight: 600; }
+.topics-toggle .count { margin-left: 6px; color: var(--ink-soft); font-weight: 400; font-variant-numeric: tabular-nums; }
 .topic-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .topic-chip {
   background: var(--paper-raised);
