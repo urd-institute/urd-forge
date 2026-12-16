@@ -104,7 +104,19 @@ export function onTabEvent(fn) {
   tabListener = fn;
 }
 function emitTab(slug, session, event) {
-  if (tabListener) tabListener({ type: 'terminal-tab', slug, tabId: session.tabId, title: session.title, locked: Boolean(session.locked), event });
+  if (tabListener) tabListener({ type: 'terminal-tab', slug, event, ...describeTab(session) });
+}
+
+/** What the session list shows about a tab. `run` is the agent run in it
+ *  (SPEC-04), `spec` the spec it was started for (SPEC-05 §2.4). */
+function describeTab(s) {
+  return { tabId: s.tabId, title: s.title, locked: Boolean(s.locked), createdAt: s.createdAt, run: s.run || null, spec: s.spec || null };
+}
+
+/** Set `run`, `spec` or a title on a session and tell every open window. */
+export function updateSession(slug, session, patch) {
+  Object.assign(session, patch);
+  emitTab(slug, session, 'updated');
 }
 
 function defaultShell() {
@@ -311,7 +323,7 @@ export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxT
       if (title !== session.title && (!session.locked || msg.locked === true)) {
         session.title = title;
         if (msg.locked === true) session.locked = true;
-        emitTab(slug, session, 'title');
+        emitTab(slug, session, 'updated');
       }
     } else if (onMessage && typeof msg.type === 'string') {
       // Anything else (agent runs, SPEC-04): the caller decides, and builds
@@ -331,11 +343,11 @@ export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxT
   });
 }
 
-/** Live tabs of a project, in creation order: [{tabId, title, createdAt, alive}]. */
+/** Live tabs of a project, in creation order. */
 export function listTabs(slug) {
   const out = [];
   for (const s of projectTabs(slug).values()) {
-    if (!s.dead) out.push({ tabId: s.tabId, title: s.title, locked: Boolean(s.locked), createdAt: s.createdAt, alive: true });
+    if (!s.dead) out.push({ ...describeTab(s), alive: true });
   }
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }

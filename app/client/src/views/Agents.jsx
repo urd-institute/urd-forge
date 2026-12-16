@@ -32,12 +32,12 @@ function agentsPath(slug, sub) {
 }
 
 /** The Claude Code command that drafts a spec from a suggestion (via /forge). */
-function draftSpecCommand(suggestion) {
+function draftSpecText(suggestion) {
   return (
-    'claude "/forge the suggestion in agents/suggestions/' +
+    '/forge the suggestion in agents/suggestions/' +
     suggestion.file +
     ' - read that file first: its What, Why and Proposed change are the basis of the spec.' +
-    ' When the spec is written, set spec: <its id> in the suggestion file\'s frontmatter."'
+    ' When the spec is written, set spec: <its id> in the suggestion file\'s frontmatter.'
   );
 }
 
@@ -314,16 +314,16 @@ function NewAgent({ slug, project, terminalOk, openTab }) {
 
   function fromDescription(e) {
     e.preventDefault();
-    const text = desc.trim().replace(/["\r\n]+/g, ' ');
+    const text = desc.trim();
     if (!text) return;
-    openTab({ title: 'New agent', command: 'claude "/forge agent ' + text + '"' });
+    openTab({ title: 'New agent', message: { type: 'ask', text: '/forge agent ' + text } });
     setDesc('');
   }
 
   function fromSpec(e) {
     e.preventDefault();
     if (!spec || !/^[A-Za-z0-9._-]+$/.test(spec)) return;
-    openTab({ title: 'New agent', command: 'claude "/forge agent from ' + spec + '"' });
+    openTab({ title: 'New agent', message: { type: 'ask', text: '/forge agent from ' + spec } });
   }
 
   return (
@@ -452,7 +452,7 @@ function SuggestionRow({ slug, suggestion: s, agentName, terminalOk, openTab, se
 
   function draftSpec() {
     if (!terminalOk) return;
-    openTab({ title: 'Draft spec · ' + s.id, command: draftSpecCommand(s) });
+    openTab({ title: 'Draft spec · ' + s.id, message: { type: 'ask', text: draftSpecText(s) } });
   }
 
   function toggle() {

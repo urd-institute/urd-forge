@@ -14,12 +14,13 @@ import {
   SchemePicker,
 } from '../components/bits.jsx';
 import { projectScheme, setSetting } from '../settings.js';
+import { specStart, startSession, stepStart } from '../start.js';
 
 const base = (slug) => '#/p/' + encodeURIComponent(slug);
 
 /** The project screen (SPEC-05 §1.3): where the project stands, what comes
  *  next, and what needs a decision. The README is one click away. */
-export default function Overview({ slug, tick, onChanged }) {
+export default function Overview({ slug, tick, panel, onChanged }) {
   const { data: project, error } = useFetch(() => api('/projects/' + encodeURIComponent(slug)), [slug, tick]);
   const [showReadme, setShowReadme] = useState(false);
   useEffect(() => setShowReadme(false), [slug]);
@@ -61,7 +62,7 @@ export default function Overview({ slug, tick, onChanged }) {
 
       <div className="overview-columns">
         <div>
-          <NextSteps slug={slug} roadmap={project.roadmap} />
+          <NextSteps slug={slug} roadmap={project.roadmap} panel={panel} />
           <section>
             <div className="section-head">
               <h2>Open specs</h2>
@@ -75,6 +76,7 @@ export default function Overview({ slug, tick, onChanged }) {
                     {s.title || s.file}
                   </a>
                   <StatusText status={s.status} />
+                  <StartButton panel={panel} start={specStart(s)} />
                 </li>
               ))}
               {project.openSpecs.length === 0 && <li className="muted">No open specs in this project.</li>}
@@ -204,7 +206,17 @@ function Progress({ slug, roadmap }) {
   );
 }
 
-function NextSteps({ slug, roadmap }) {
+/** Hands a spec or step to Claude Code in the terminal (SPEC-05 §2.4). */
+function StartButton({ panel, start }) {
+  if (!start) return null;
+  return (
+    <button type="button" className="link-button start-button" title={start.hint} onClick={() => startSession(panel, start)}>
+      {start.label}
+    </button>
+  );
+}
+
+function NextSteps({ slug, roadmap, panel }) {
   if (!roadmap || !roadmap.phases) return null;
   const next = [];
   for (const p of roadmap.phases) {
@@ -225,6 +237,7 @@ function NextSteps({ slug, roadmap }) {
               <span className="clamp">{plainText(s.text)}</span>
             </span>
             <span className="row-sub nowrap">{s.phase.no}</span>
+            <StartButton panel={panel} start={stepStart(s)} />
           </li>
         ))}
       </ul>

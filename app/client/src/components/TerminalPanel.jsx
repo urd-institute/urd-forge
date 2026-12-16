@@ -1,16 +1,33 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import TerminalTab from './TerminalTab.jsx';
+import NewSession from './NewSession.jsx';
+import SessionList, { agentWorking } from './SessionList.jsx';
 import { api, apiPost, subscribeEvents } from '../api.js';
-import { clampPanelHeight, getSetting, panelHeight, panelMode, setSetting } from '../settings.js';
+import { useDismiss } from './bits.jsx';
+import {
+  PANEL_SIDE_MIN_WINDOW,
+  TERM_FONT_MAX,
+  TERM_FONT_MIN,
+  clampPanelHeight,
+  clampPanelWidth,
+  getSetting,
+  onSettingsChange,
+  panelHeight,
+  panelMode,
+  panelPlace,
+  panelWidth,
+  setSetting,
+  termFontSize,
+} from '../settings.js';
 
 /*
- * The terminal panel (SPEC-03): docked at the bottom of the content area on
- * every screen, with one tab per pty session of the project shown. Lives in
- * App.jsx outside the route switch so the xterm instances survive navigation.
+ * The terminal panel (SPEC-03, SPEC-05 §2): one pty session per entry in the
+ * session list, for the project shown. Lives in App.jsx outside the route
+ * switch so the xterm instances survive navigation.
  *
- * Modes: 'closed' (a one-line status bar), 'open' (draggable height), 'max'
- * (fills the content area; the current view is hidden). Remembered per
- * browser, as is the active tab per project.
+ * Modes: 'closed' (a one-line status bar), 'open' (below the page or beside
+ * it, draggable), 'max' (the whole window). Open/closed, place and size are
+ * remembered per browser, as is the active session per project.
  */
 
 function newTabId() {
@@ -39,9 +56,18 @@ function nextDefaultTitle(tabs) {
   return 'Terminal ' + n;
 }
 
-const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
+function fromServer(t) {
+  return { tabId: t.tabId, title: t.title, locked: Boolean(t.locked), createdAt: t.createdAt, run: t.run || null, spec: t.spec || null };
+}
+
+const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, ref) {
   const [mode, setModeState] = useState(panelMode);
   const [height, setHeight] = useState(panelHeight);
+  const [width, setWidth] = useState(panelWidth);
+  const [place, setPlaceState] = useState(panelPlace);
+  const [roomy, setRoomy] = useState(window.innerWidth >= PANEL_SIDE_MIN_WINDOW);
+  const [fontSize, setFontSize] = useState(termFontSize);
+  const [composing, setComposing] = useState(false); // the new-session view
   const [tabs, setTabs] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [maxTabs, setMaxTabs] = useState(6);
@@ -53,17 +79,13 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
   // thing a new user hits without it. Dismissable for the page's lifetime.
   const [claude, setClaude] = useState(null);
   const [claudeDismissed, setClaudeDismissed] = useState(false);
-  const [openMenu, setOpenMenu] = useState(null);
-  const [confirmStop, setConfirmStop] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(null);
-  const [renaming, setRenaming] = useState(null); // { tabId, draft }
+  const [menuOpen, setMenuOpen] = useState(false);
   const [project, setProject] = useState(null);
   const [forgeError, setForgeError] = useState(null);
   const [forgeTick, setForgeTick] = useState(0);
   const tabRefs = useRef(new Map());
   const panelEl = useRef(null);
   const menuEl = useRef(null);
-  const dragging = useRef(null);
   const pendingActivate = useRef(null);
   const stateRef = useRef({});
   stateRef.current = { mode, tabs, activeId, maxTabs, slug };
@@ -78,17 +100,15 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     setTabs([]);
     setActiveId(null);
     setNotice(null);
-    setConfirmStop(false);
-    setConfirmClose(null);
-    setRenaming(null);
-    setOpenMenu(null);
+    setMenuOpen(false);
+    setComposing(false);
     setProject(null);
     if (!slug) return undefined;
     let alive = true;
     api('/projects/' + encodeURIComponent(slug) + '/terminals')
       .then((d) => {
         if (!alive) return;
-        const list = (d.tabs || []).map((t) => ({ tabId: t.tabId, title: t.title, locked: Boolean(t.locked) }));
+        const list = (d.tabs || []).map(fromServer);
         setMaxTabs(d.maxTabs || 6);
         setTabs((prev) => {
           // Tabs opened locally before the list arrived (autostart) win.
@@ -131,7 +151,7 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     return () => {
       alive = false;
     };
-  }, [slug, forgeTick]);
+  }, [slug, forgeTick, tick]);
 
   useEffect(() => {
     if (slug && activeId) setSetting('tab:' + slug, activeId);
@@ -143,9 +163,9 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
       subscribeEvents((msg) => {
         if (msg.type !== 'terminal-tab' || msg.slug !== stateRef.current.slug) return;
         if (msg.event === 'created') {
-          setTabs((ts) => (ts.some((t) => t.tabId === msg.tabId) ? ts : [...ts, { tabId: msg.tabId, title: msg.title, locked: Boolean(msg.locked) }]));
-        } else if (msg.event === 'title') {
-          setTabs((ts) => ts.map((t) => (t.tabId === msg.tabId && (t.title !== msg.title || t.locked !== Boolean(msg.locked)) ? { ...t, title: msg.title, locked: Boolean(msg.locked) } : t)));
+          setTabs((ts) => (ts.some((t) => t.tabId === msg.tabId) ? ts : [...ts, fromServer(msg)]));
+        } else if (msg.event === 'updated') {
+          setTabs((ts) => ts.map((t) => (t.tabId === msg.tabId ? { ...t, ...fromServer(msg) } : t)));
         } else if (msg.event === 'closed') {
           removeTab(msg.tabId);
         }
@@ -178,11 +198,11 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     // server builds the command from the agent file (SPEC-04).
     // `locked`: keep the given title (an agent's name) even when the program
     // sets a window title.
-    ({ title, command, viaPreset, message, locked } = {}) => {
+    ({ title, command, viaPreset, message, locked, spec } = {}) => {
       const { tabs: cur, maxTabs: limit, mode: m } = stateRef.current;
       if (!stateRef.current.slug) return null;
       if (cur.filter((t) => !t.ended).length >= limit) {
-        setNotice('This project already has ' + limit + ' terminal tabs open (terminal.maxTabs) — close one first.');
+        setNotice('This project already has ' + limit + ' sessions open (terminal.maxTabs). Stop one first.');
         return null;
       }
       const tabId = newTabId();
@@ -194,9 +214,13 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
         initialMessage: message || null,
         viaPreset: Boolean(viaPreset),
         generation: 0,
+        createdAt: Date.now(),
+        run: null,
+        spec: spec || null,
       };
       setTabs((ts) => [...ts, tab]);
       setActiveId(tabId);
+      setComposing(false);
       setNotice(null);
       if (m === 'closed') setMode('open');
       return tabId;
@@ -204,9 +228,31 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     [setMode]
   );
 
+  /** Start Claude Code with a message (see start.js). A spec that already has
+   *  a live session gets that session instead of a second one. */
+  const start = useCallback(
+    ({ title, text, spec }) => {
+      const live = spec && stateRef.current.tabs.find((t) => t.spec === spec && !t.ended);
+      if (live) {
+        setActiveId(live.tabId);
+        setComposing(false);
+        if (stateRef.current.mode === 'closed') setMode('open');
+        return live.tabId;
+      }
+      return openTab({ title, locked: true, spec, message: { type: 'ask', text, spec: spec || null } });
+    },
+    [openTab, setMode]
+  );
+
+  const compose = useCallback(() => {
+    setComposing(true);
+    if (stateRef.current.mode === 'closed') setMode('open');
+  }, [setMode]);
+
   useImperativeHandle(
     ref,
     () => ({
+      start,
       show(m) {
         setMode(m || 'open');
       },
@@ -217,10 +263,11 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
       activate(tabId) {
         if (stateRef.current.tabs.some((t) => t.tabId === tabId)) setActiveId(tabId);
         else pendingActivate.current = tabId;
+        setComposing(false);
         if (stateRef.current.mode === 'closed') setMode('open');
       },
     }),
-    [openTab, setMode]
+    [openTab, setMode, start]
   );
 
   // ── Keyboard ────────────────────────────────────────────────────────
@@ -250,62 +297,63 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
       if (!inPanel || !ev.altKey || ev.ctrlKey) return;
       if (ev.key === 'n' || ev.key === 'N') {
         ev.preventDefault();
-        openTab();
+        compose();
       } else if (/^[1-9]$/.test(ev.key)) {
         const t = stateRef.current.tabs[Number(ev.key) - 1];
         if (t) {
           ev.preventDefault();
           setActiveId(t.tabId);
+          setComposing(false);
         }
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [openTab, setMode]);
+  }, [compose, setMode]);
 
-  // Close preset menus on a click elsewhere or Escape.
-  useEffect(() => {
-    if (openMenu == null) return undefined;
-    const onDown = (ev) => {
-      if (menuEl.current && !menuEl.current.contains(ev.target)) setOpenMenu(null);
-    };
-    const onKey = (ev) => {
-      if (ev.key === 'Escape') setOpenMenu(null);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [openMenu]);
+  useDismiss(menuEl, menuOpen, () => setMenuOpen(false));
 
-  // Keep the stored height within the window.
+  // Keep the stored size within the window, and fall back to the bottom when
+  // there is no room for two columns.
   useEffect(() => {
-    const onResize = () => setHeight((h) => clampPanelHeight(h));
+    const onResize = () => {
+      setHeight((h) => clampPanelHeight(h));
+      setWidth((w) => clampPanelWidth(w));
+      setRoomy(window.innerWidth >= PANEL_SIDE_MIN_WINDOW);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  useEffect(() => onSettingsChange(() => setFontSize(termFontSize())), []);
+
+  const side = place === 'side' && roomy;
+  function setPlace(p) {
+    if (p === 'max') {
+      setMode('max');
+      return;
+    }
+    setPlaceState(p);
+    setSetting('panel-place', p);
+    setMode('open');
+  }
 
   // ── Drag handle ─────────────────────────────────────────────────────
   function startDrag(ev) {
     if (mode !== 'open') return;
     ev.preventDefault();
-    const startY = ev.clientY;
-    const startH = height;
-    dragging.current = { startY, startH };
+    const from = side ? ev.clientX : ev.clientY;
+    const size = side ? width : height;
+    let next = size;
     const onMove = (e) => {
-      if (!dragging.current) return;
-      setHeight(clampPanelHeight(dragging.current.startH + (dragging.current.startY - e.clientY)));
+      const moved = from - (side ? e.clientX : e.clientY);
+      next = side ? clampPanelWidth(size + moved) : clampPanelHeight(size + moved);
+      if (side) setWidth(next);
+      else setHeight(next);
     };
     const onUp = () => {
-      dragging.current = null;
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
-      setHeight((h) => {
-        setSetting('panel-height', h);
-        return h;
-      });
+      setSetting(side ? 'panel-width' : 'panel-height', next);
     };
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
@@ -315,7 +363,7 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
   const activeTab = tabs.find((t) => t.tabId === activeId) || null;
 
   function runPreset(p, inNewTab) {
-    setOpenMenu(null);
+    setMenuOpen(false);
     if (inNewTab || !activeTab || activeTab.ended) {
       openTab({ title: p.label, command: p.command, viaPreset: true });
       return;
@@ -327,32 +375,20 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     }
   }
 
-  function stopSession() {
-    if (!activeTab || activeTab.ended) return;
-    if (!confirmStop) {
-      setConfirmStop(true);
-      setTimeout(() => setConfirmStop(false), 4000);
-      return;
-    }
-    setConfirmStop(false);
-    const r = tabRefs.current.get(activeTab.tabId);
+  function selectTab(tabId) {
+    setActiveId(tabId);
+    setComposing(false);
+    patchTab(tabId, { unread: false });
+  }
+
+  function stopTab(tab) {
+    const r = tabRefs.current.get(tab.tabId);
     if (r) r.kill(false);
   }
 
-  function closeTab(tab, ev) {
-    if (ev) ev.stopPropagation();
-    if (tab.ended) {
-      removeTab(tab.tabId);
-      return;
-    }
-    if (confirmClose !== tab.tabId) {
-      setConfirmClose(tab.tabId);
-      setTimeout(() => setConfirmClose((c) => (c === tab.tabId ? null : c)), 4000);
-      return;
-    }
-    setConfirmClose(null);
+  function dropTab(tab) {
     const r = tabRefs.current.get(tab.tabId);
-    if (r) r.kill(true);
+    if (r && !tab.ended) r.kill(true); // the shell a finished agent run left behind
     removeTab(tab.tabId);
   }
 
@@ -369,11 +405,9 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     if (r) r.setTitle(t, locked);
   }
 
-  function commitRename() {
-    if (!renaming) return;
-    const tab = tabs.find((t) => t.tabId === renaming.tabId);
-    if (tab && renaming.draft.trim()) setTitle(tab, renaming.draft, true);
-    setRenaming(null);
+  function renameTab(tabId, title) {
+    const tab = tabs.find((t) => t.tabId === tabId);
+    if (tab) setTitle(tab, title, true);
   }
 
   async function installForge() {
@@ -389,7 +423,9 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
   if (!slug) return null;
 
   const unreadAny = tabs.some((t) => t.unread);
-  const liveCount = tabs.filter((t) => !t.ended).length;
+  const full = tabs.filter((t) => !t.ended).length >= maxTabs;
+  const working = tabs.filter(agentWorking).length;
+  const workingText = working > 0 ? working + ' agent' + (working === 1 ? '' : 's') + ' working' : null;
 
   function renderTab(t, isActive) {
     return (
@@ -431,22 +467,30 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
     );
   }
 
-  // One tree shape for all three modes: the status bar, header, toolbar and
-  // notes come and go, but `.panel-body` keeps its position, so React keeps
-  // the TerminalTab instances (and their sessions) across open/close.
+  // One tree shape for all modes: everything around it comes and goes, but
+  // `.panel-body` keeps its position, so React keeps the TerminalTab instances
+  // (and their sessions) across open/close and every change of place.
   const shown = mode !== 'closed';
-  const classes = ['panel', mode === 'closed' ? 'panel-closed' : mode === 'max' ? 'panel-max' : 'panel-open'];
-  const style = mode === 'open' ? { height: height + 'px' } : undefined;
+  const newSession = composing || tabs.length === 0;
+  const kind = mode === 'closed' ? 'panel-closed' : mode === 'max' ? 'panel-max' : side ? 'panel-open panel-side' : 'panel-open';
+  const style = mode === 'open' ? (side ? { width: width + 'px' } : { height: height + 'px' }) : undefined;
+  const places = [
+    ['bottom', 'Bottom', 'Below the page'],
+    ['side', 'Side', roomy ? 'Beside the page' : 'The window is too narrow for this'],
+    ['max', 'Full', 'The whole window'],
+  ];
+  const current = mode === 'max' ? 'max' : side ? 'side' : 'bottom';
 
   return (
-    <div className={classes.join(' ')} style={style} ref={panelEl}>
+    <div className={'panel ' + kind} style={style} ref={panelEl}>
       {mode === 'closed' && (
         <button className="panel-status" onClick={() => setMode('open')} title="Open the terminal panel (Ctrl+J)">
           <span className="panel-caret">▲</span>
           <span className="panel-status-label">Terminal</span>
           {badge && <span className="panel-badge mono">{slug}</span>}
+          {workingText && <span className="agents-working">{workingText}</span>}
           <span className="panel-status-tabs muted">
-            {tabs.length === 0 ? 'no session' : tabs.map((t) => t.title + (t.ended ? ' (ended)' : '')).join(' · ')}
+            {tabs.length === 0 ? 'No sessions. Start one here' : tabs.map((t) => t.title + (t.ended ? ' (stopped)' : '')).join(', ')}
           </span>
           {unreadAny && <span className="update-dot" title="New output" />}
         </button>
@@ -454,169 +498,40 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
       {mode === 'open' && <div className="panel-handle" onPointerDown={startDrag} title="Drag to resize" />}
 
       {shown && (
-      <div className="panel-header">
-        <div className="panel-tabs-row">
-        <div className="panel-tabs" role="tablist">
-          {tabs.map((t, i) => (
-            <div
-              key={t.tabId}
-              role="tab"
-              aria-selected={t.tabId === activeId}
-              className={
-                'panel-tab' +
-                (t.tabId === activeId ? ' active' : '') +
-                (t.ended ? ' ended' : '') +
-                (t.unread && t.tabId !== activeId ? ' unread' : '')
-              }
-              onClick={() => {
-                setActiveId(t.tabId);
-                patchTab(t.tabId, { unread: false });
-              }}
-              onDoubleClick={() => setRenaming({ tabId: t.tabId, draft: t.title })}
-              title={'Alt+' + (i + 1) + ' · double-click to rename'}
-            >
-              {renaming && renaming.tabId === t.tabId ? (
-                <input
-                  className="panel-tab-rename mono"
-                  autoFocus
-                  value={renaming.draft}
-                  maxLength={40}
-                  onChange={(e) => setRenaming({ ...renaming, draft: e.target.value })}
-                  onBlur={commitRename}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') commitRename();
-                    if (e.key === 'Escape') setRenaming(null);
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              ) : (
-                <span className="panel-tab-title">{t.title}</span>
-              )}
-              {t.unread && t.tabId !== activeId && <span className="panel-tab-dot" />}
-              <button
-                className={'panel-tab-close' + (confirmClose === t.tabId ? ' armed' : '')}
-                onClick={(e) => closeTab(t, e)}
-                title={t.ended ? 'Close tab' : confirmClose === t.tabId ? 'Click again to close' : 'Close tab (ends the session)'}
-              >
-                {confirmClose === t.tabId ? '✓' : '×'}
-              </button>
-            </div>
-          ))}
-        </div>
-        {/* Outside the scrolling tab strip: `overflow-x: auto` there would clip
-            the dropdown. Plain + opens a shell at once; the caret picks a preset. */}
-        <div className="panel-menu-wrap panel-new-wrap" ref={openMenu === 'new' ? menuEl : null}>
-          <button
-            className="panel-tab-new"
-            onClick={() => openTab()}
-            disabled={!available || liveCount >= maxTabs}
-            title={liveCount >= maxTabs ? 'Tab limit reached (' + maxTabs + ')' : 'New terminal tab (Alt+N)'}
-          >
-            +
-          </button>
-          {presets.length > 0 && (
-            <button
-              className="panel-tab-new panel-tab-new-caret"
-              onClick={() => setOpenMenu(openMenu === 'new' ? null : 'new')}
-              disabled={!available || liveCount >= maxTabs}
-              title="New tab started with a preset"
-            >
-              <span className="panel-caret-small">▾</span>
+        <div className="panel-header">
+          <span className="panel-title">
+            Terminal
+            {(badge || mode === 'max') && (
+              <span className="muted" title="The sessions shown belong to this project">
+                {(project && project.name) || slug}
+              </span>
+            )}
+          </span>
+          {workingText && <span className="agents-working">{workingText}</span>}
+          <span className="panel-tools">
+            <button type="button" className="button" aria-pressed={newSession} onClick={compose} disabled={!available} title="Alt+N in the panel">
+              New session
             </button>
-          )}
-          {openMenu === 'new' && (
-            <div className="panel-menu">
-              <button className="panel-menu-item" onClick={() => { setOpenMenu(null); openTab(); }}>
-                <span>Empty shell</span>
-                <span className="mono muted small">Alt+N</span>
+            <span className="segmented" role="group" aria-label="Text size">
+              <button type="button" aria-label="Smaller text" disabled={fontSize <= TERM_FONT_MIN} onClick={() => setSetting('term-font', fontSize - 1)}>
+                A−
               </button>
-              {presets.map((g, gi) => (
-                <React.Fragment key={g.group || gi}>
-                  <div className="panel-menu-group mono">{g.group}</div>
-                  {g.items.map((p) => (
-                    <button key={p.label} className="panel-menu-item" onClick={() => runPreset(p, true)} title={p.command}>
-                      {p.label}
-                    </button>
-                  ))}
-                </React.Fragment>
-              ))}
-            </div>
-          )}
-        </div>
-
-        </div>
-
-        <div className="panel-tools">
-          {badge && (
-            <span className="panel-badge mono" title="The panel shows this project's sessions">
-              {slug}
+              <button type="button" aria-label="Larger text" disabled={fontSize >= TERM_FONT_MAX} onClick={() => setSetting('term-font', fontSize + 1)}>
+                A+
+              </button>
             </span>
-          )}
-          <button
-            className="panel-icon"
-            onClick={() => setMode(mode === 'max' ? 'open' : 'max')}
-            title={mode === 'max' ? 'Restore panel size' : 'Maximize panel'}
-          >
-            {mode === 'max' ? '⤡' : '⤢'}
-          </button>
-          <button className="panel-icon" onClick={() => setMode('closed')} title="Close the panel (Ctrl+J) — sessions keep running">
-            ▾
-          </button>
-        </div>
-      </div>
-      )}
-
-      {shown && (
-      <div className="panel-toolbar">
-        <div className="panel-menus" ref={openMenu !== 'new' && openMenu != null ? menuEl : null}>
-          {presets.map((g, gi) => (
-            <div className="panel-menu-wrap" key={g.group || gi}>
-              <button
-                className={'panel-menu-button' + (openMenu === gi ? ' open' : '')}
-                onClick={() => setOpenMenu(openMenu === gi ? null : gi)}
-                disabled={!available}
-              >
-                {g.group || 'Presets'} <span className="panel-caret-small">▾</span>
-              </button>
-              {openMenu === gi && (
-                <div className="panel-menu">
-                  {g.items.map((p) => (
-                    <button
-                      key={p.label}
-                      className="panel-menu-item"
-                      onClick={(e) => runPreset(p, e.shiftKey)}
-                      title={p.command + '\n\nShift+click: run in a new tab'}
-                    >
-                      <span>{p.label}</span>
-                      <span
-                        className="panel-menu-newtab mono"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          runPreset(p, true);
-                        }}
-                        title="Run in a new tab"
-                      >
-                        + tab
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="panel-toolbar-right">
-          {activeTab && !activeTab.ended && (
-            <button
-              className={'preset stop-session' + (confirmStop ? ' armed' : '')}
-              onClick={stopSession}
-              title="Ends the shell in this tab and everything running in it. Use Ctrl+C in the terminal to interrupt just the running program."
-            >
-              {confirmStop ? 'Click again to stop' : 'Stop session'}
+            <span className="segmented" role="group" aria-label="Placement">
+              {places.map(([key, label, hint]) => (
+                <button key={key} type="button" aria-pressed={current === key} disabled={key === 'side' && !roomy} title={hint} onClick={() => setPlace(key)}>
+                  {label}
+                </button>
+              ))}
+            </span>
+            <button type="button" className="button" onClick={() => setMode('closed')} title="Ctrl+J. Sessions keep running.">
+              Hide
             </button>
-          )}
+          </span>
         </div>
-      </div>
       )}
 
       {shown && project && project.hasForgeCommand === false && (
@@ -662,33 +577,73 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge }, ref) {
           </button>
         </div>
       )}
-      {shown && activeTab && activeTab.ended && (
-        <div className="panel-note panel-note-error">
-          <span>Session ended (exit code {activeTab.exitCode}).</span>
-          <button className="preset" onClick={() => restartTab(activeTab)}>
-            Restart in this tab
-          </button>
-          <button className="preset" onClick={() => removeTab(activeTab.tabId)}>
-            Close tab
-          </button>
-        </div>
-      )}
-
-      {/* Tabs stay mounted while the panel is closed so sessions keep streaming. */}
-      <div className="panel-body" style={shown ? undefined : { display: 'none' }}>
-        {shown && tabs.length === 0 && (
-          <div className="panel-empty muted">
+      <div className="panel-main" style={shown ? undefined : { display: 'none' }}>
+        {tabs.length > 0 && (
+          <SessionList
+            tabs={tabs}
+            activeId={newSession ? null : activeId}
+            onSelect={selectTab}
+            onStop={stopTab}
+            onRemove={dropTab}
+            onRename={renameTab}
+          />
+        )}
+        {newSession && (
+          <div className="panel-compose">
             {available ? (
-              <>
-                No terminal open in <span className="mono">projects/{slug}</span> — press <span className="mono">+</span> for a
-                shell, or pick a preset to start with. Sessions run on localhost only and die with the app.
-              </>
+              <NewSession
+                project={project}
+                presets={presets}
+                claudeFound={!claude || claude.found}
+                full={full}
+                onStart={start}
+                onPreset={(p) => runPreset(p, true)}
+                onShell={() => openTab()}
+              />
             ) : (
-              'Terminal unavailable — see the note above.'
+              <p className="muted">The terminal is unavailable. See the note above.</p>
             )}
           </div>
         )}
-        {tabs.map((t) => renderTab(t, shown && t.tabId === activeId))}
+        {/* Sessions stay mounted while hidden so they keep streaming. */}
+        <div className="panel-body" style={newSession ? { display: 'none' } : undefined}>
+          {activeTab && (
+            <div className="session-bar">
+              <span className="session-bar-title">{activeTab.title}</span>
+              {activeTab.ended ? (
+                <>
+                  <span className="muted">Stopped (exit code {activeTab.exitCode})</span>
+                  <button type="button" className="button" onClick={() => restartTab(activeTab)}>
+                    Start a new shell here
+                  </button>
+                </>
+              ) : (
+                presets.length > 0 && (
+                  <span className="panel-menu-wrap" ref={menuEl}>
+                    <button type="button" className="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+                      Type a preset
+                    </button>
+                    {menuOpen && (
+                      <div className="popover panel-menu">
+                        {presets.map((g, gi) => (
+                          <React.Fragment key={g.group || gi}>
+                            <div className="panel-menu-group">{g.group || 'Presets'}</div>
+                            {g.items.map((p) => (
+                              <button key={p.label} type="button" className="menu-item" onClick={() => runPreset(p)} title={p.command}>
+                                {p.label}
+                              </button>
+                            ))}
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    )}
+                  </span>
+                )
+              )}
+            </div>
+          )}
+          {tabs.map((t) => renderTab(t, shown && !newSession && t.tabId === activeId))}
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { specStart } from '../start.js';
 import { Highlight, StatusMark, StatusText, STATUS_LABELS, fileLink, splitPhase } from './bits.jsx';
 
 /*
@@ -31,7 +32,7 @@ function phasesBySpec(roadmap) {
   return out;
 }
 
-export default function SpecList({ slug, specs, visible, roadmap, words, topics, onTopic, onCreateAgent }) {
+export default function SpecList({ slug, specs, visible, roadmap, words, topics, onTopic, onCreateAgent, onStart }) {
   const [sort, setSort] = useState({ key: 'id', dir: 1 });
   const [status, setStatus] = useState(null); // null = every status
   const phases = useMemo(() => phasesBySpec(roadmap), [roadmap]);
@@ -105,12 +106,13 @@ export default function SpecList({ slug, specs, visible, roadmap, words, topics,
                 <th scope="col">Blocks</th>
                 <th scope="col">Roadmap</th>
                 {head('updated', 'Updated')}
-                <th scope="col">Agent</th>
+                <th scope="col">Claude Code</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((s) => {
                 const { snippet } = visible.get(s.file);
+                const start = specStart(s);
                 return (
                   <tr key={s.file}>
                     <th scope="row" className="mono">
@@ -144,11 +146,23 @@ export default function SpecList({ slug, specs, visible, roadmap, words, topics,
                     <td className="muted">{((s.id && phases.get(s.id.toUpperCase())) || []).join(', ')}</td>
                     <td className="muted nowrap">{s.mtime ? new Date(s.mtime).toISOString().slice(0, 10) : ''}</td>
                     <td>
-                      {s.id && !s.parseError && (
-                        <button type="button" className="link-button" onClick={() => onCreateAgent(s)} title={'Draft an agent from ' + s.id}>
-                          Create
-                        </button>
-                      )}
+                      <span className="row-actions">
+                        {start && (
+                          <button type="button" className="link-button" onClick={() => onStart(start)} title={start.hint}>
+                            {start.label}
+                          </button>
+                        )}
+                        {s.id && !s.parseError && (
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => onCreateAgent(s)}
+                            title={'Draft an agent that keeps the project in line with ' + s.id}
+                          >
+                            Make agent
+                          </button>
+                        )}
+                      </span>
                     </td>
                   </tr>
                 );

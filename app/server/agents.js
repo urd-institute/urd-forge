@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { splitFrontmatter, firstParagraph } from '@urd/reader-core';
-import { spawnSession, writeCommand, onSessionExit, terminalAvailable } from './terminal.js';
+import { spawnSession, writeCommand, onSessionExit, terminalAvailable, updateSession } from './terminal.js';
 
 export const SUGGESTION_STATUSES = ['open', 'approved', 'in-progress', 'done', 'not-approved', 'archived'];
 const NAMED_SCHEDULES = ['off', 'daily', 'weekly', 'monthly'];
@@ -591,6 +591,13 @@ export class AgentRunner {
     return s;
   }
 
+  /** How many agent runs are going on in a project (project picker). */
+  runningCount(slug) {
+    let n = 0;
+    for (const k of this.live.keys()) if (k.startsWith(slug + '/')) n += 1;
+    return n;
+  }
+
   isRunning(slug, agentId) {
     return this.live.has(slug + '/' + agentId);
   }
@@ -725,6 +732,8 @@ export class AgentRunner {
     writeRuns(dir, agent.id, [...readRuns(dir, agent.id), record]);
     const doneFile = path.join(dir, '.forge', 'agents', 'runs', run.runId + '.done');
     const entry = { runId: run.runId, session, startedAt, mode, agentId: agent.id, dispose: null, timer: null };
+    const state = { agentId: agent.id, name: agent.name, mode, startedAt, endedAt: null, outcome: null, suggestions: null };
+    updateSession(slug, session, { run: state });
     const finish = (outcome, exitCode) => {
       if (!this.live.has(key) || this.live.get(key) !== entry) return;
       this.live.delete(key);
@@ -743,6 +752,7 @@ export class AgentRunner {
       } catch {
         /* ignore */
       }
+      updateSession(slug, session, { run: { ...state, endedAt: new Date().toISOString(), outcome, suggestions: created } });
       this.broadcast({ type: 'agent-run', slug, agentId: agent.id, runId: run.runId, event: 'ended', outcome, suggestions: created });
     };
     // Ended when the shell has written the .done file, or when the tab dies.

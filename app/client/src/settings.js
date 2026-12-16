@@ -20,7 +20,7 @@ export function onSettingsChange(fn) {
   return () => window.removeEventListener(EVENT, fn);
 }
 
-export const TERM_FONT_DEFAULT = 13;
+export const TERM_FONT_DEFAULT = 14;
 export const TERM_FONT_MIN = 10;
 export const TERM_FONT_MAX = 22;
 
@@ -52,6 +52,25 @@ export function panelHeight() {
   const n = Number(getSetting('panel-height', 0));
   const fallback = Math.round(window.innerHeight * PANEL_DEFAULT_FRACTION);
   return clampPanelHeight(Number.isFinite(n) && n > 0 ? n : fallback);
+}
+
+/* Where the open panel sits (SPEC-05 §2.1): below the page or beside it. */
+export const PANEL_MIN_WIDTH = 380;
+export const PANEL_SIDE_MIN_WINDOW = 1000;
+
+/** 'bottom' | 'side' */
+export function panelPlace() {
+  return getSetting('panel-place', 'bottom') === 'side' ? 'side' : 'bottom';
+}
+
+export function panelWidth() {
+  const n = Number(getSetting('panel-width', 0));
+  return clampPanelWidth(Number.isFinite(n) && n > 0 ? n : Math.round(window.innerWidth * 0.46));
+}
+
+export function clampPanelWidth(px) {
+  const max = Math.max(PANEL_MIN_WIDTH, window.innerWidth - 420); // leave the page readable
+  return Math.min(max, Math.max(PANEL_MIN_WIDTH, Math.round(px)));
 }
 
 export function clampPanelHeight(px) {

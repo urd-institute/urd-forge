@@ -144,11 +144,13 @@ keys, progress per project), the project's tabs, search and settings.
    and topic chips narrow both (kept in the URL); **Import spec** files a spec drafted elsewhere under the next free
    number and can hand it to Claude Code to integrate into the roadmap
 5. **Search** — free text across all files in all projects
-6. **Terminal panel** — docked at the bottom of every screen, with several
-   tabs per project (Claude Code in one, a dev server in another), each a
-   shell started in the project folder (xterm.js + node-pty); preset menus
-   via `forge.config.yaml`. Claude Code runs full-screen inside a tab and
-   survives resizing (on Windows Forge bundles a current ConPTY)
+6. **Terminal** — below the page, beside it or over the whole window, with
+   several sessions per project (Claude Code in one, a dev server in another)
+   and background agents listed separately, each a shell started in the
+   project folder (xterm.js + node-pty). Start Claude Code from a sentence,
+   a suggestion, a spec, a roadmap step or a preset (`forge.config.yaml`).
+   Claude Code runs full-screen inside a session and survives resizing (on
+   Windows Forge bundles a current ConPTY)
 7. **Decision log** — the ADR list from DOCS.md, newest first
 8. **Agents** — file-defined agents (`agents/*.md`; Security, Docs and Spec
    Drift ship as standard) run manually or on a schedule as Claude Code

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Highlight, StatusText, ViewHeader, ErrorNote, useFetch, fileLink } from '../components/bits.jsx';
 import SpecList from '../components/SpecList.jsx';
+import { startSession } from '../start.js';
 import { getSetting, setSetting } from '../settings.js';
 
 const COLUMNS = [
@@ -229,6 +230,7 @@ export default function Specs({ slug, tick, panel }) {
           topics={activeTopics}
           onTopic={toggleTopic}
           onCreateAgent={(s) => createAgentFrom(panel, s)}
+          onStart={(start) => startSession(panel, start)}
         />
       )}
 
@@ -278,7 +280,7 @@ export default function Specs({ slug, tick, panel }) {
 function createAgentFrom(panel, spec) {
   const p = panel && panel.current;
   if (!p || !spec.id || !/^[A-Za-z0-9._-]+$/.test(spec.id)) return;
-  const id = p.openTab({ title: 'New agent', command: 'claude "/forge agent from ' + spec.id + '"' });
+  const id = p.openTab({ title: 'New agent', message: { type: 'ask', text: '/forge agent from ' + spec.id } });
   if (id) p.show('open');
 }
 

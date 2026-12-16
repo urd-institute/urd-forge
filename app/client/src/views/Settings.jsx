@@ -81,8 +81,8 @@ export default function Settings() {
           <div className="settings-text">
             <div className="settings-label">Font size</div>
             <p className="muted small">
-              {TERM_FONT_MIN}–{TERM_FONT_MAX} px · applies to terminal tabs opened from now on (and to
-              all tabs after a reload); running sessions keep going.
+              {TERM_FONT_MIN}–{TERM_FONT_MAX} px. Applies at once, also to running sessions. The A− and A+
+              buttons in the terminal change the same setting.
             </p>
           </div>
           <div className="stepper" role="group" aria-label="Terminal font size">

@@ -61,6 +61,25 @@ export function StatusText({ status }) {
   );
 }
 
+/** What a terminal session is doing, as a shape: turning arc = working,
+ *  dot = ready, "!" = waits for an answer, check = finished, square = stopped. */
+export function SessionMark({ state, size = 14 }) {
+  return (
+    <svg className={'session-mark state-' + state} width={size} height={size} viewBox="0 0 14 14" aria-hidden="true">
+      {state === 'working' && <path d="M7 1.6a5.4 5.4 0 1 1-5.4 5.4" />}
+      {state === 'ready' && <circle className="solid" cx="7" cy="7" r="3" />}
+      {state === 'waiting' && (
+        <>
+          <circle className="solid" cx="7" cy="7" r="6.4" />
+          <path className="cutout" d="M7 3.6v4M7 9.9v.5" />
+        </>
+      )}
+      {state === 'finished' && <path d="M2.6 7.4l3 3 5.8-6.6" />}
+      {state === 'stopped' && <rect x="3" y="3" width="8" height="8" rx="1.4" />}
+    </svg>
+  );
+}
+
 /** Progress as a ring — the project picker. */
 export function ProgressRing({ pct, size = 24 }) {
   const full = 2 * Math.PI * 9;

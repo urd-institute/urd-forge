@@ -19,7 +19,8 @@ import { filterSpecs } from './specfilter.js';
 import { createUpdater, UpdateError } from './update.js';
 import { search } from './search.js';
 import { startWatcher } from './watcher.js';
-import { loadPty, terminalAvailable, attachTerminal, killAll, listTabs, onTabEvent } from './terminal.js';
+import { loadPty, terminalAvailable, attachTerminal, killAll, listTabs, onTabEvent, updateSession, writeCommand } from './terminal.js';
+import { askCommand } from './ask.js';
 import { listServers } from './servers.js';
 import {
   AgentRunner,
@@ -131,7 +132,7 @@ api.get('/status', (req, res) => {
 });
 
 api.get('/projects', (req, res) => {
-  res.json(store.list());
+  res.json(store.list().map((p) => ({ ...p, runningAgents: runner.runningCount(p.slug) })));
 });
 
 api.post('/projects', (req, res) => {
@@ -498,7 +499,15 @@ server.on('upgrade', (req, socket, head) => {
         maxTabs: config.terminal.maxTabs,
         // Agent runs (SPEC-04): the message names an agent or suggestion id;
         // the runner reads the files and types the command itself.
-        onMessage: (msg, session) => runner.handleMessage(slug, msg, session),
+        // A session started from text (SPEC-05): ask.js builds the command.
+        onMessage: (msg, session) => {
+          if (msg.type !== 'ask') return runner.handleMessage(slug, msg, session);
+          const command = askCommand(path.join(config.projectsDir, slug), session.tabId, msg.text);
+          // The name says what was asked; Claude Code's own title may not.
+          const spec = typeof msg.spec === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(msg.spec) ? msg.spec : null;
+          updateSession(slug, session, { spec, locked: true });
+          return writeCommand(session, command);
+        },
       });
     });
   } else {

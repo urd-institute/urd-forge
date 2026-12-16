@@ -160,7 +160,6 @@ export default function App() {
         version={version}
       />
 
-
       <main className="content">
         <div className="content-view">
         {route.view === 'home' && <Home projects={activeProjects} />}
@@ -173,7 +172,7 @@ export default function App() {
         {route.view === 'settings' && <Settings />}
         {route.view === 'search' && <Search query={route.query.get('q') || ''} tick={tick} />}
         {route.slug && route.view === 'overview' && (
-          <Overview slug={route.slug} tick={tick} onChanged={() => setTick((t) => t + 1)} />
+          <Overview slug={route.slug} tick={tick} panel={panelRef} onChanged={() => setTick((t) => t + 1)} />
         )}
         {route.slug && route.view === 'roadmap' && <Roadmap slug={route.slug} tick={tick} />}
         {route.slug && route.view === 'specs' && <Specs key={route.slug} slug={route.slug} tick={tick} panel={panelRef} />}
@@ -183,13 +182,13 @@ export default function App() {
         )}
         {route.slug && route.view === 'import-spec' && <ImportSpec slug={route.slug} />}
         {route.slug && route.view === 'terminal' && (
-          <Overview slug={route.slug} tick={tick} onChanged={() => setTick((t) => t + 1)} />
+          <Overview slug={route.slug} tick={tick} panel={panelRef} onChanged={() => setTick((t) => t + 1)} />
         )}
         {route.slug && route.view === 'file' && (
           <FileView slug={route.slug} path={route.query.get('path') || ''} tick={tick} />
         )}
         </div>
-        <TerminalPanel ref={panelRef} slug={panelSlug} badge={!route.slug} />
+        <TerminalPanel ref={panelRef} slug={panelSlug} badge={!route.slug} tick={tick} />
       </main>
     </div>
   );

@@ -2,7 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { termFontSize } from '../settings.js';
+import { onSettingsChange, termFontSize } from '../settings.js';
 
 /*
  * One terminal tab (SPEC-03 §4): an xterm instance attached to one pty
@@ -90,6 +90,10 @@ const TerminalTab = forwardRef(function TerminalTab(
     );
     wsRef.current = ws;
     let started = false;
+    // While scrollback is replayed, xterm answers the status queries in it as
+    // if the program had just asked; those answers must not be typed into the
+    // shell.
+    let replaying = false;
 
     ws.onmessage = (e) => {
       let msg;
@@ -102,7 +106,9 @@ const TerminalTab = forwardRef(function TerminalTab(
         if (msg.replay) {
           // Scrollback replay on (re)attach: repaint once it is in, in case
           // the renderer measured the element before layout settled.
+          replaying = true;
           term.write(msg.data, () => {
+            replaying = false;
             if (fitRef.current) fitRef.current();
             term.refresh(0, term.rows - 1);
           });
@@ -137,7 +143,7 @@ const TerminalTab = forwardRef(function TerminalTab(
     };
 
     const subData = term.onData((data) => {
-      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'input', data }));
+      if (!replaying && ws.readyState === 1) ws.send(JSON.stringify({ type: 'input', data }));
     });
     // The program's own window title (OSC 0/2) — Claude Code sets one.
     const subTitle = term.onTitleChange((t) => {
@@ -189,6 +195,11 @@ const TerminalTab = forwardRef(function TerminalTab(
       }
     };
     fitRef.current = fitNow;
+    const offSettings = onSettingsChange(() => {
+      if (term.options.fontSize === termFontSize()) return;
+      term.options.fontSize = termFontSize();
+      fitNow();
+    });
     ws.addEventListener('open', syncSize);
     window.addEventListener('resize', fitNow);
     document.addEventListener('visibilitychange', fitNow);
@@ -199,6 +210,7 @@ const TerminalTab = forwardRef(function TerminalTab(
     }, 1500);
 
     return () => {
+      offSettings();
       fitRef.current = null;
       termRef.current = null;
       clearInterval(guard);

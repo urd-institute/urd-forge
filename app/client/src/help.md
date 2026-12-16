@@ -170,61 +170,55 @@ folder inside the zip is stripped automatically.
 
 ## 4. The terminal panel
 
-The terminal is a **panel docked at the bottom** of every screen, so Claude
-Code can work in it while you read the specs, the roadmap or the
-decision log above. Each tab is a shell started in the project's folder —
-run anything you would run in a terminal, most importantly `claude` to start
-a Claude Code session that reads the project's CLAUDE.md and works
+The terminal sits next to your project, so Claude Code can work while you
+read the specs, the roadmap or the decision log. Each session is a shell
+started in the project's folder — run anything you would run in a terminal,
+most importantly Claude Code, which reads the project's CLAUDE.md and works
 spec-driven from there.
 
-- **Open and close**: click the *▲ Terminal* bar at the bottom, or press
-  **Ctrl+J** (Ctrl+` also works). Closing the panel never stops anything —
-  the sessions keep running, and the bar shows their names and a dot when
-  new output arrived. The panel opens at **half the window height** by
-  default, so the screen behind it stays readable (**Terminal** in the
-  project menu opens it the same way). **Drag the top edge** to resize;
-  **⤢** maximizes the panel over the whole content area, **⤡** restores it.
-  Size and open/closed state are remembered in this browser; a maximized
-  panel comes back at its normal height after a reload.
-- **Tabs**: a project can have several sessions at once — Claude Code in one
-  tab, `npm run dev` in another. **+** opens a new tab with an empty shell
-  at once; the **▾** next to it opens a new tab that starts with a preset.
-  In the panel, **Alt+N** opens an empty tab and
-  **Alt+1…9** switches. Tabs are named after the preset that started them
-  (or *Terminal N*); programs that set a window title (Claude Code does)
-  rename the tab, and **double-click** gives it a name of your own that
-  sticks. Tabs survive a reload and are shared between browser windows.
-  **×** on a tab ends its session — click twice to confirm while something
-  is running. The limit is 6 tabs per project (`terminal.maxTabs` in
+- **Open and hide**: click the *▲ Terminal* bar at the bottom, or press
+  **Ctrl+J** (Ctrl+` also works). Hiding the panel never stops anything: the
+  sessions keep running, and the bar shows their names, how many agents are
+  working, and a dot when new output arrived.
+- **Place it** with *Bottom*, *Side* and *Full*: below the page, beside it, or
+  over the whole window. Drag the edge to resize. Forge remembers the place
+  and size in this browser; *Full* is never what a page loads with, and
+  *Side* needs a window at least 1000 px wide. **A−** and **A+** change the
+  text size at once, also in sessions that are running.
+- **Start a session** with **New session** (or **Alt+N** in the panel). Write
+  what Claude should do and press Enter, take one of the suggestions Forge
+  reads from the project — a spec to continue, the next step, a draft to
+  refine — or pick a **preset**. *Open empty shell* gives you a plain
+  terminal, for example for `npm run dev`.
+- **Start from a spec or step**: the Overview and the spec list have a button
+  on each one. *Refine* goes through a draft's open questions, *Implement*
+  starts an approved spec, *Continue* carries on with one in progress, and
+  *Start* hands over a roadmap step. If the spec already has a session, that
+  one opens instead of a second one.
+- **The session list** shows your own sessions and, below them, the
+  **agents** (§6) with how long they have worked and what came out of it.
+  **Alt+1…9** switches. A session is named after what you asked for;
+  **double-click** to rename it. Sessions survive a reload and are shared
+  between browser windows. The limit is 6 per project (`terminal.maxTabs` in
   `forge.config.yaml`).
-- **Presets** sit in one row of menus above the terminal, grouped by topic
-  — *Status* (project status, outstanding work), *Tasks* (next task,
-  implement a spec), *Documents* (new spec, consistency check, log a
-  decision) and *Claude Code* (start a session; `/model` and `/forge` for a
-  session that is already running). A preset types its command into the
-  **active tab**; *+ tab* next to it (or Shift+click) runs it in a **new
-  tab** instead. Most presets start a Claude Code session with a ready-made
-  instruction that uses the project's own files. They come from
-  `forge.config.yaml` (built-in defaults if not configured) and are validated
-  server-side.
+- **Stop** ends the shell and everything running in it — click twice to
+  confirm. The session stays in the list until you click **Remove**, and
+  *Start a new shell here* reuses it. To interrupt just the running program,
+  use Ctrl+C in the terminal. All sessions die with the app.
+- **Type a preset** above the terminal types a preset into the session you
+  are in, such as `/model` or `/forge` while Claude Code is running. Presets
+  come from `forge.config.yaml` (built-in defaults if not configured) and are
+  validated server-side.
 - Every project gets the **/forge** command automatically (see §5). Only if
   Forge could not create it does a note in the panel offer to **install** it
   by hand — one click creates `.claude/commands/forge.md` in the project;
   nothing else is touched.
-- **Stop session** ends the shell in the active tab and everything running
-  in it — click twice to confirm. The tab stays, with **Restart in this
-  tab** for a fresh shell. To interrupt just the running program, use Ctrl+C
-  in the terminal instead. All sessions die with the app.
-- **Scrolling back**: each tab keeps 10,000 lines of scrollback, and the
+- **Scrolling back**: each session keeps 10,000 lines of scrollback, and the
   scrollbar on its right edge is always visible. Scroll with the mouse wheel
   or drag the bar; typing jumps back to the bottom. Programs that take over
   the whole screen (`less`, `vim`) have no scrollback of their own — leave
   them to get it back. Forge keeps the terminal fitted to the panel, so no
   lines are ever cut off below the visible area.
-- The terminal's **font size** can be changed on the Settings screen (⚙ in
-  the top bar). The new size applies to tabs opened from then on, and to all
-  tabs after a reload — running sessions are untouched, and the scrollback
-  is replayed at the new size.
 - Claude Code requires a global install (`npm install -g
   @anthropic-ai/claude-code`) and an Anthropic subscription or API key.
   Without it the terminal is still a normal shell. Forge checks for the
@@ -242,7 +236,7 @@ over the whole terminal** while it runs — like in Windows Terminal or iTerm �
 and scrolls its own transcript: the mouse wheel scrolls inside Claude Code,
 and the shell output from before it started comes back when it exits. Its
 boxes (diffs, permission prompts, the status line) redraw correctly when you
-resize or maximize the panel.
+resize or move the panel.
 
 On Windows this relies on the modern ConPTY that Forge bundles (via
 node-pty). The one built into Windows 10 hides the terminal's capabilities
@@ -254,8 +248,8 @@ lines and garbling Claude Code's boxes — the startup line `terminal: ready
 
 The home screen shows a **dev servers** panel whenever Forge knows about a
 development server: any `http://localhost:…` URL printed in one of a project's
-terminal tabs is picked up automatically, probed, and listed with its
-project, the tab it runs in (click it to jump there) and an up/down state — so
+terminal sessions is picked up automatically, probed, and listed with its
+project, the session it runs in (click it to jump there) and an up/down state — so
 you can see at a glance what is running and where. Servers started outside Forge's terminals can be declared in
 `forge.config.yaml` (see Configuration) and are probed the same way.
 
@@ -336,12 +330,12 @@ menu has two tabs.
 **Agents.** One card per agent file in `agents/`: its description, schedule,
 last run, and the controls.
 
-- **Run now** opens a terminal tab and runs the agent headless (`claude -p`):
+- **Run now** opens a terminal session and runs the agent headless (`claude -p`):
   it may read the project and run a few read-only commands, but the only
   files it can write are suggestion files — Forge passes Claude Code the
   matching permission rules. **Run interactively** starts a normal Claude
   Code session with the same instructions, for agents that need questions
-  answered. Either way the run is a tab in the panel: watch it, or stop it
+  answered. Either way the run is listed under *Agents* in the terminal: watch it, or stop it
   like any session.
 - **Schedule**: daily (09:00), weekly (Monday 09:00), monthly (the 1st) or a
   5-field cron expression. Forge runs due agents itself, in a tab named
