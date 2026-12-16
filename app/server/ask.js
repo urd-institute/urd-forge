@@ -44,8 +44,12 @@ export function askCommand(projectDir, tabId, value) {
       /* already gone */
     }
   }
-  fs.writeFileSync(path.join(dir, tabId + '.md'), text + '\n');
-  const rel = '.forge/asks/' + tabId + '.md';
+  // Claude Code names the session after what it sees, so the file says what
+  // it is about.
+  const words = text.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40);
+  const name = (words + '-' + tabId).replace(/-{2,}/g, '-').replace(/^-/, '') + '.md';
+  fs.writeFileSync(path.join(dir, name), text + '\n');
+  const rel = '.forge/asks/' + name;
   return text.startsWith('/')
     ? 'claude "Read ' + rel + ' - it holds a slash command with its arguments. Run that command."'
     : 'claude "Read ' + rel + ' - it is my message to you. Do what it says."';

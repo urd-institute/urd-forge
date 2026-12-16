@@ -19,7 +19,8 @@ import { filterSpecs } from './specfilter.js';
 import { createUpdater, UpdateError } from './update.js';
 import { search } from './search.js';
 import { startWatcher } from './watcher.js';
-import { loadPty, terminalAvailable, attachTerminal, killAll, listTabs, onTabEvent, updateSession, writeCommand } from './terminal.js';
+import { loadPty, terminalAvailable, attachTerminal, killAll, listTabs, onTabEvent, updateSession, waitingCount, writeCommand } from './terminal.js';
+import { initSignals } from './claude-signals.js';
 import { askCommand } from './ask.js';
 import { listServers } from './servers.js';
 import {
@@ -132,7 +133,7 @@ api.get('/status', (req, res) => {
 });
 
 api.get('/projects', (req, res) => {
-  res.json(store.list().map((p) => ({ ...p, runningAgents: runner.runningCount(p.slug) })));
+  res.json(store.list().map((p) => ({ ...p, runningAgents: runner.runningCount(p.slug), waitingSessions: waitingCount(p.slug) })));
 });
 
 api.post('/projects', (req, res) => {
@@ -523,6 +524,7 @@ function broadcast(msg) {
 }
 
 startWatcher(config, store, broadcast);
+initSignals(config.rootDir);
 onTabEvent(broadcast);
 const runner = new AgentRunner(config, store, broadcast);
 runner.start();

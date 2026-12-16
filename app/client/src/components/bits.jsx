@@ -1,5 +1,5 @@
 import React from 'react';
-import { marked } from 'marked';
+import { marked, Marked } from 'marked';
 import { SCHEMES } from '../settings.js';
 
 marked.setOptions({ gfm: true, breaks: false });
@@ -157,6 +157,36 @@ export function plainText(text) {
 /** Renders local, trusted project markdown. */
 export function Markdown({ text }) {
   const html = React.useMemo(() => marked.parse(text || ''), [text]);
+  return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
+/* For text Forge did not get from the project's own files: what Claude writes
+ * may quote a web page or a hostile file, and this page can reach a terminal.
+ * Raw HTML is shown as text, only web links are links, and images are not
+ * loaded. */
+const untrusted = new Marked({
+  renderer: {
+    // Positional arguments: marked 12. Newer versions pass one token object.
+    html(html) {
+      return escapeHtml(html);
+    },
+    link(href, title, label) {
+      return /^https?:\/\//i.test(href) ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+    },
+    image(href, title, text) {
+      return escapeHtml(text || href);
+    },
+  },
+});
+
+export function untrustedHtml(text) {
+  return untrusted.parse(text || '');
+}
+
+export function UntrustedMarkdown({ text }) {
+  const html = React.useMemo(() => untrustedHtml(text), [text]);
   return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

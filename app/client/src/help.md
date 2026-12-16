@@ -201,6 +201,9 @@ spec-driven from there.
   **double-click** to rename it. Sessions survive a reload and are shared
   between browser windows. The limit is 6 per project (`terminal.maxTabs` in
   `forge.config.yaml`).
+- **See what each session is doing**: *Waiting for you*, *Working*,
+  *Finished* or *Ready*, with the agents a session has started listed under
+  it. The closed bar and the project picker say when a session waits for you.
 - **Stop** ends the shell and everything running in it — click twice to
   confirm. The session stays in the list until you click **Remove**, and
   *Start a new shell here* reuses it. To interrupt just the running program,
@@ -227,6 +230,29 @@ spec-driven from there.
   command when it is missing. Install it in a separate window, then **stop
   Forge with Ctrl+C and start it again** — the terminal inherits the PATH
   Forge was started with, and the Restart button in the UI keeps the old one.
+
+### Simple view and full terminal
+
+A Claude Code session that Forge started opens in the **Simple** view: your
+messages, Claude's answers in readable text, and the steps in between folded
+into one line (*Read 4 files, ran 2 commands* — click to unfold). When Claude
+asks a question, the choices are buttons; when it wants permission, you see
+the command or the file content and choose **Allow once** or **Deny**. Write
+in the field at the bottom to continue, also while Claude works, and use
+**Interrupt** to stop it.
+
+**Full terminal** above the session shows Claude Code itself. It is the same
+session, so you can switch at any time, and Forge remembers which one you
+used last. Some things are only there: several questions at once, choosing
+more than one answer, *always allow*, and approving a plan. Simple offers
+*Answer in the full terminal* for those, and Forge switches by itself when a
+command such as `/model` opens a menu.
+
+The Simple view reads Claude Code's hooks and its session log; nothing is
+sent anywhere, and your own and the project's Claude settings are not
+changed. A session where you typed `claude` yourself has no such signals and
+shows as the full terminal. If a new version of Claude Code stores its log
+differently, Forge says so and shows the terminal instead.
 
 ### Scrolling, and Claude Code's full-screen view
 

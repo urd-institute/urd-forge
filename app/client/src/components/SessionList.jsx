@@ -28,6 +28,13 @@ export function sessionState(t, now) {
     return { key: 'finished', text: 'Finished' + (t.run.mode === 'approve' || n == null ? '' : ', ' + n + ' suggestion' + (n === 1 ? '' : 's')) };
   }
   if (t.ended) return { key: 'stopped', text: 'Stopped' };
+  if (t.claude && t.claude.state !== 'closed') {
+    const { state, since } = t.claude;
+    if (state === 'waiting') return { key: 'waiting', text: 'Waiting for you' };
+    if (state === 'working') return { key: 'working', text: ['Working', duration(since, now)].filter(Boolean).join(', ') };
+    if (state === 'finished') return { key: 'finished', text: 'Finished' };
+    return { key: 'ready', text: 'Ready' };
+  }
   const open = duration(t.createdAt || now, now);
   return { key: 'ready', text: open ? 'Open for ' + open : 'Just opened' };
 }
@@ -56,6 +63,7 @@ export default function SessionList({ tabs, activeId, onSelect, onStop, onRemove
     // The shell an agent run leaves behind is not worth a second click.
     const removable = t.ended || (t.run && t.run.endedAt);
     const current = t.tabId === activeId;
+    const subagents = !t.ended && t.claude ? t.claude.subagents.filter((a) => !a.done) : [];
     return (
       <li key={t.tabId} className="session" aria-current={current ? 'true' : undefined}>
         {renaming && renaming.tabId === t.tabId ? (
@@ -105,6 +113,19 @@ export default function SessionList({ tabs, activeId, onSelect, onStop, onRemove
           >
             {armed === t.tabId ? 'Stop now?' : 'Stop'}
           </button>
+        )}
+        {subagents.length > 0 && (
+          <ul className="subagents" aria-label="Agents this session started">
+            {subagents.map((a) => (
+              <li key={a.id}>
+                <SessionMark state="working" size={11} />
+                <span>
+                  {a.type}
+                  {a.action && <span className="row-sub">{a.action}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </li>
     );

@@ -36,17 +36,17 @@ function parseHash() {
   return { view: 'home', slug: null, query };
 }
 
-const BRIEF_COMMAND = 'claude "Read .forge/brief.md and follow the instructions in it."';
+const BRIEF_ASK = 'Read .forge/brief.md and follow the instructions in it.';
 
-/** The command a `#/p/<slug>/terminal?autostart=…` link asks to run in a new tab. */
-function autostartCommand(autostart, file) {
-  if (autostart === 'brief') return BRIEF_COMMAND;
+/** What a `#/p/<slug>/terminal?autostart=…` link asks Claude to do. */
+function autostartAsk(autostart, file) {
+  if (autostart === 'brief') return BRIEF_ASK;
   if (autostart === 'spec' && file && /^[A-Za-z0-9._-]+$/.test(file)) {
     return (
-      'claude "Read specs/' +
+      'Read specs/' +
       file +
       ' - a newly imported spec. Review it against CLAUDE.md and the existing specs,' +
-      ' set its status and dependencies, add its steps to ROADMAP.md, and log an ADR in DOCS.md if it changes any decisions."'
+      ' set its status and dependencies, add its steps to ROADMAP.md, and log an ADR in DOCS.md if it changes any decisions.'
     );
   }
   return null;
@@ -77,6 +77,7 @@ export default function App() {
   const [route, setRoute] = useState(parseHash);
   const [projects, setProjects] = useState([]);
   const [tick, setTick] = useState(0); // bumped on file-watcher events → views refetch
+  const [sessions, setSessions] = useState(''); // who waits for an answer → the picker refetches
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [version, setVersion] = useState('');
   // The terminal panel follows the selected project; on screens without one
@@ -93,15 +94,15 @@ export default function App() {
 
   // `#/p/<slug>/terminal` is an alias for "open the panel" (at its normal
   // height, never maximized — the page behind should stay visible); an
-  // `autostart` query runs its command in a new tab, `?tab=<id>` on any
+  // `autostart` query starts Claude Code in a new session, `?tab=<id>` on any
   // project route activates that tab (dev-server list). The query is
-  // stripped afterwards so a reload never runs the command twice.
+  // stripped afterwards so a reload never starts it twice.
   useEffect(() => {
     if (!route.slug || !panelRef.current) return;
     const tab = route.query.get('tab');
     if (route.view === 'terminal') {
-      const cmd = autostartCommand(route.query.get('autostart'), route.query.get('file'));
-      if (cmd) panelRef.current.openTab({ title: 'Claude Code', command: cmd, viaPreset: false });
+      const text = autostartAsk(route.query.get('autostart'), route.query.get('file'));
+      if (text) panelRef.current.start({ title: route.query.get('autostart') === 'brief' ? 'Draft the project' : 'Integrate the new spec', text });
       panelRef.current.show('open');
       location.replace('#/p/' + encodeURIComponent(route.slug));
     } else if (tab) {
@@ -132,13 +133,20 @@ export default function App() {
 
   useEffect(() => {
     api('/projects').then(setProjects).catch(() => setProjects([]));
-  }, [tick]);
+  }, [tick, sessions]);
 
   useEffect(
     () =>
       subscribeEvents((msg) => {
         if (msg.type === 'project-updated' || msg.type === 'projects-changed' || msg.type === 'agent-run') {
           setTick((t) => t + 1);
+        } else if (msg.type === 'terminal-tab') {
+          const key = msg.slug + '/' + msg.tabId;
+          const waits = msg.event === 'updated' && msg.claude && msg.claude.state === 'waiting';
+          setSessions((s) => {
+            const rest = s.split(' ').filter((k) => k && k !== key);
+            return (waits ? [...rest, key] : rest).join(' ');
+          });
         }
       }),
     []

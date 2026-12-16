@@ -20,7 +20,7 @@ Developed by [URD Institute](https://urdinstitute.org).
 ![Spec list](docs/screenshots/specs.jpg)
 ![Roadmap](docs/screenshots/roadmap.jpg)
 ![Project list](docs/screenshots/home.jpg)
-![Terminal panel](docs/screenshots/terminal.jpg)
+![Claude Code beside the project](docs/screenshots/terminal.jpg)
 ![Agents and suggestions](docs/screenshots/agents.jpg)
 
 </details>
@@ -148,7 +148,10 @@ keys, progress per project), the project's tabs, search and settings.
    several sessions per project (Claude Code in one, a dev server in another)
    and background agents listed separately, each a shell started in the
    project folder (xterm.js + node-pty). Start Claude Code from a sentence,
-   a suggestion, a spec, a roadmap step or a preset (`forge.config.yaml`).
+   a suggestion, a spec, a roadmap step or a preset (`forge.config.yaml`),
+   and follow it in a simple view: readable answers, steps folded together,
+   questions and permissions as buttons, and which sessions wait for you. The
+   full terminal is the same session, one click away.
    Claude Code runs full-screen inside a session and survives resizing (on
    Windows Forge bundles a current ConPTY)
 7. **Decision log** — the ADR list from DOCS.md, newest first

@@ -203,7 +203,7 @@ code { font-family: var(--mono); background: var(--paper-deep); padding: 1px 4px
 .start-button { font-size: 14px; white-space: nowrap; }
 .link-button:disabled { color: var(--ink-faint); cursor: default; text-decoration: none; }
 .button:disabled, .segmented button:disabled { color: var(--ink-faint); cursor: default; }
-.button.primary:disabled { background: var(--paper-deep); }
+.button.primary:disabled { border-color: var(--line); background: none; color: var(--ink-faint); }
 .tabs a:hover { color: var(--ink); text-decoration: none; }
 .tabs a:focus-visible { outline-offset: -2px; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ember); }
@@ -905,7 +905,7 @@ code { font-family: var(--mono); background: var(--paper-deep); padding: 1px 4px
 .session-list > div + div { margin-top: 14px; }
 .session-list h3 { margin: 0 8px 4px; font-size: 13px; color: var(--ink-soft); }
 .session-list ul { list-style: none; margin: 0; padding: 0; }
-.session { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.session { position: relative; display: flex; flex-wrap: wrap; align-items: center; border-radius: 8px; }
 .session:hover { background: var(--paper); }
 .session[aria-current] { background: var(--paper-deep); }
 .session > input { width: 100%; margin: 6px 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; }
@@ -1145,9 +1145,72 @@ code { font-family: var(--mono); background: var(--paper-deep); padding: 1px 4px
 .spec-card:hover .spec-card-agent { opacity: 1; }
 .spec-card-agent:hover { border-color: var(--ember); color: var(--ember-deep); }
 
+/* ── Simple view of a Claude Code session (SPEC-05 §3) ────────── */
+.waits { display: inline-flex; padding: 1px 9px; border-radius: 9px; background: var(--gold); color: var(--paper-raised); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.term-note { margin: 0 0 8px; font-size: 14px; color: var(--ink-soft); }
+.subagents { flex-basis: 100%; padding: 0 8px 6px 32px !important; }
+.subagents li { display: flex; gap: 7px; font-size: 13px; line-height: 1.45; }
+.subagents svg { flex: none; margin-top: 4px; }
+.subagents .row-sub { overflow-wrap: anywhere; }
+
+.simple { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: 16px; }
+.simple-log { flex: 1; min-height: 0; overflow-y: auto; }
+.simple-col { max-width: 800px; margin: 0 auto; padding: 6px 16px; }
+.simple-log .simple-col { display: flex; flex-direction: column; gap: 16px; padding-bottom: 20px; }
+.said { align-self: flex-end; max-width: 85%; padding: 10px 15px; border-radius: 14px 14px 4px 14px; background: var(--paper-deep); white-space: pre-wrap; overflow-wrap: anywhere; }
+.simple .markdown { font-size: 16px; overflow-wrap: anywhere; }
+.simple .markdown > :first-child { margin-top: 0; }
+.simple .markdown > :last-child { margin-bottom: 0; }
+.simple .markdown h1 { font-size: 20px; }
+.simple .markdown h2 { font-size: 18px; }
+.simple .markdown h3 { font-size: 16px; }
+.simple-note { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.tool-group { font-size: 14.5px; color: var(--ink-soft); }
+.tool-group summary { cursor: pointer; width: fit-content; }
+.tool-group summary:hover { color: var(--ink); }
+.tool-group ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 16px; }
+.tool-group li { padding: 2px 0; overflow-wrap: anywhere; }
+.tool-group .failed { color: var(--ember-deep); }
+
+.simple-foot { flex: none; border-top: 1px solid var(--line); padding-top: 6px; }
+.simple-now { display: flex; align-items: center; gap: 9px; min-height: 30px; font-size: 14.5px; color: var(--ink-soft); }
+.simple-now > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.simple-now svg { flex: none; }
+.simple-say { display: flex; align-items: flex-end; gap: 8px; margin-top: 4px; }
+.simple-say textarea {
+  flex: 1;
+  min-height: 42px;
+  max-height: 180px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15.5px;
+  resize: none;
+  field-sizing: content;
+}
+.simple-say textarea::placeholder { color: var(--ink-soft); }
+.panel .simple-say .button { min-height: 42px; }
+
+.ask { max-height: 50vh; overflow-y: auto; padding: 4px 0 8px; }
+.ask h3 { margin: 0 0 10px; font-size: 17px; }
+.ask pre { max-height: 220px; overflow: auto; margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: var(--code-bg); color: var(--code-fg); font-family: var(--mono); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.ask-options button { display: flex; flex-direction: column; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.ask-options button:hover { border-color: var(--ember); background: var(--paper-deep); }
+.ask-options strong { display: block; font-weight: 600; }
+.ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
 /* Last, so it wins over the rules above. */
 @media (max-width: 700px) {
   .topbar-row, .tabs { padding-left: 16px; padding-right: 16px; }
   .view { padding: 20px 16px 40px; }
   .brand-slash { display: none; }
+  .panel-main { flex-direction: column; }
+  .session-list { width: auto; max-height: 30%; padding: 4px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .session-bar { flex-wrap: wrap; }
+  .session-bar-title { flex-basis: 100%; }
+  .panel-compose { padding: 14px 14px 20px; }
 }

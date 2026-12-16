@@ -33,7 +33,8 @@ function activeTab(route) {
 }
 
 function projectMeta(p) {
-  const parts = [p.specCount ? `${p.openSpecCount} open of ${p.specCount} spec${p.specCount === 1 ? '' : 's'}` : 'No specs'];
+  const parts = p.waitingSessions > 0 ? ['Waiting for you'] : [];
+  parts.push(p.specCount ? `${p.openSpecCount} open of ${p.specCount} spec${p.specCount === 1 ? '' : 's'}` : 'No specs');
   if (p.openSuggestionCount > 0) parts.push(`${p.openSuggestionCount} suggestion${p.openSuggestionCount === 1 ? '' : 's'}`);
   if (p.runningAgents > 0) parts.push(`${p.runningAgents} agent${p.runningAgents === 1 ? '' : 's'} working`);
   return parts.join(', ');

@@ -12,6 +12,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { SessionSignals, withSignals } from './claude-signals.js';
+import { checkText } from './ask.js';
 
 let ptyLib = null;
 let ptyError = null;
@@ -110,7 +112,7 @@ function emitTab(slug, session, event) {
 /** What the session list shows about a tab. `run` is the agent run in it
  *  (SPEC-04), `spec` the spec it was started for (SPEC-05 §2.4). */
 function describeTab(s) {
-  return { tabId: s.tabId, title: s.title, locked: Boolean(s.locked), createdAt: s.createdAt, run: s.run || null, spec: s.spec || null };
+  return { tabId: s.tabId, title: s.title, locked: Boolean(s.locked), createdAt: s.createdAt, run: s.run || null, spec: s.spec || null, claude: s.signals.summary() };
 }
 
 /** Set `run`, `spec` or a title on a session and tell every open window. */
@@ -151,16 +153,34 @@ function getSession(slug, tabId, cwd, cols, rows, title) {
   const existing = tabs.get(tabId);
   if (existing && !existing.dead) return existing;
 
+  const send = (msg) => {
+    const payload = JSON.stringify(msg);
+    for (const ws of session.clients) if (ws.readyState === 1) ws.send(payload);
+  };
+  let summary = null;
+  const signals = new SessionSignals({
+    slug,
+    tabId,
+    cwd,
+    onChange(change) {
+      send({ type: 'claude', ...change });
+      const next = JSON.stringify(signals.summary());
+      if (next === summary) return;
+      summary = next;
+      emitTab(slug, session, 'updated');
+    },
+  });
   const proc = ptyLib.spawn(defaultShell(), [], {
     name: 'xterm-256color',
     cols: cols || 100,
     rows: rows || 30,
     cwd,
-    env: { ...process.env, FORGE_PROJECT: slug },
+    env: { ...process.env, FORGE_PROJECT: slug, ...signals.env },
     useConptyDll: bundledConpty,
   });
   const session = {
     pty: proc,
+    signals,
     buffer: '',
     clients: new Set(),
     dead: false,
@@ -177,6 +197,7 @@ function getSession(slug, tabId, cwd, cols, rows, title) {
   });
   proc.onExit(({ exitCode }) => {
     session.dead = true;
+    signals.dispose();
     // `closed` tells other windows the user closed the tab (remove it) as
     // opposed to the program ending on its own (keep it, offer a restart).
     for (const ws of session.clients) {
@@ -227,7 +248,14 @@ export function findSession(slug, tabId) {
 /** Type a command line into a session, as if entered at the prompt. */
 export function writeCommand(session, command) {
   if (!session || session.dead) return false;
-  session.pty.write(command + EOL);
+  // A running Claude Code takes the message of `claude "message"`, not the
+  // command line around it.
+  if (session.signals.active) {
+    sayToClaude(session, command.replace(/^claude "([^"]+)"$/, '$1'));
+    return true;
+  }
+  session.signals.starting(command);
+  session.pty.write(withSignals(command) + EOL);
   return true;
 }
 
@@ -235,6 +263,62 @@ export function writeCommand(session, command) {
 export function onSessionExit(session, fn) {
   const sub = session.pty.onExit(({ exitCode }) => fn(exitCode));
   return () => sub.dispose();
+}
+
+/** A message for a running Claude Code. Bracketed paste keeps line breaks and
+ *  quotes; Enter has to come after Claude Code has taken the paste in. */
+function sayToClaude(session, text) {
+  const write = (keys) => {
+    if (!session.dead && session.signals.active) session.pty.write(keys);
+  };
+  write('\x1b[200~' + text + '\x1b[201~');
+  setTimeout(() => write('\r'), 400);
+  if (!text.startsWith('/')) return;
+  // Commands like /model open a dialog that neither hooks nor log mention:
+  // when nothing has happened, the terminal is where to look.
+  const sentAt = Date.now();
+  setTimeout(() => {
+    const { signals } = session;
+    if (session.dead || !signals.active || signals.state === 'working' || signals.lastAt >= sentAt) return;
+    for (const ws of session.clients) if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'claude-dialog' }));
+  }, 2200);
+}
+
+/**
+ * The Simple view's buttons and text field (SPEC-05 §3.3), turned into the
+ * keys Claude Code's own interface expects. Only while the hooks say it is
+ * running, so nothing meant for Claude lands in a shell.
+ */
+function talkToClaude(session, msg) {
+  const { signals } = session;
+  if (!signals.active) throw new Error('Claude Code is not running in this session.');
+  if (signals.headless) throw new Error('This run takes no input.');
+  const write = (keys) => {
+    if (!session.dead && signals.active) session.pty.write(keys);
+  };
+  if (msg.type === 'claude-interrupt') {
+    signals.noteInput('\x1b');
+    write('\x1b');
+    return;
+  }
+  if (msg.type === 'claude-answer') {
+    const answer = signals.answerKeys(msg.id, msg.choice);
+    if (!answer) throw new Error('That question is no longer open.');
+    setTimeout(() => write(answer.keys), answer.delay);
+    return;
+  }
+  if (msg.type === 'claude-say') {
+    const text = checkText(msg.text);
+    if (signals.view().ask) throw new Error('Answer the open question first.');
+    sayToClaude(session, text);
+  }
+}
+
+/** Sessions of a project where Claude waits for an answer (project picker). */
+export function waitingCount(slug) {
+  let n = 0;
+  for (const s of projectTabs(slug).values()) if (!s.dead && s.signals.asks.length) n += 1;
+  return n;
 }
 
 export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxTabs, title, onMessage }) {
@@ -284,6 +368,10 @@ export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxT
   );
   if (session.buffer) ws.send(JSON.stringify({ type: 'data', data: session.buffer, replay: true }));
 
+  if (session.signals.view()) {
+    ws.send(JSON.stringify({ type: 'claude', reset: true, items: session.signals.items, view: session.signals.view() }));
+  }
+
   ws.on('message', (raw) => {
     let msg;
     try {
@@ -293,6 +381,7 @@ export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxT
     }
     if (session.dead) return;
     if (msg.type === 'input' && typeof msg.data === 'string') {
+      session.signals.noteInput(msg.data);
       session.pty.write(msg.data);
     } else if (msg.type === 'resize' && msg.cols > 0 && msg.rows > 0) {
       try {
@@ -313,7 +402,7 @@ export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxT
       // Presets come from forge.config.yaml (or the built-in defaults) and are
       // matched against the server-side list — the client cannot invent commands.
       const found = presets.flatMap((g) => g.items).find((p) => p.command === msg.command);
-      if (found) session.pty.write(found.command + (process.platform === 'win32' ? '\r' : '\n'));
+      if (found) writeCommand(session, found.command);
     } else if (msg.type === 'title' && typeof msg.title === 'string') {
       // Tab name (from a preset label, the program's OSC title, or the user).
       // Kept server-side so it survives reloads and is shared between windows.
@@ -324,6 +413,12 @@ export function attachTerminal(ws, { slug, tabId, cwd, cols, rows, presets, maxT
         session.title = title;
         if (msg.locked === true) session.locked = true;
         emitTab(slug, session, 'updated');
+      }
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('claude-')) {
+      try {
+        talkToClaude(session, msg);
+      } catch (err) {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'notice', message: err.message }));
       }
     } else if (onMessage && typeof msg.type === 'string') {
       // Anything else (agent runs, SPEC-04): the caller decides, and builds

@@ -733,7 +733,7 @@ export class AgentRunner {
     const doneFile = path.join(dir, '.forge', 'agents', 'runs', run.runId + '.done');
     const entry = { runId: run.runId, session, startedAt, mode, agentId: agent.id, dispose: null, timer: null };
     const state = { agentId: agent.id, name: agent.name, mode, startedAt, endedAt: null, outcome: null, suggestions: null };
-    updateSession(slug, session, { run: state });
+    updateSession(slug, session, { run: state, locked: true });
     const finish = (outcome, exitCode) => {
       if (!this.live.has(key) || this.live.get(key) !== entry) return;
       this.live.delete(key);

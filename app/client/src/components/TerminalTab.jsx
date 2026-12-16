@@ -1,7 +1,8 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import SimpleView from './SimpleView.jsx';
 import { onSettingsChange, termFontSize } from '../settings.js';
 
 /*
@@ -22,18 +23,20 @@ function isPanelShortcut(ev) {
 }
 
 const TerminalTab = forwardRef(function TerminalTab(
-  { slug, tabId, title, active, initialCommand, initialMessage, viaPreset, generation, onReady, onExit, onTitle, onActivity, onUnavailable, onNotice },
+  { slug, tabId, title, active, simple, onFull, initialCommand, initialMessage, viaPreset, generation, onReady, onExit, onTitle, onActivity, onUnavailable, onNotice, onDialog },
   ref
 ) {
   const holder = useRef(null);
   const wsRef = useRef(null);
   const termRef = useRef(null);
   const fitRef = useRef(null);
+  // What claude-signals.js knows about the session: { items, view }.
+  const [claude, setClaude] = useState(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   // Callbacks change every render; keep the latest without restarting the session.
   const cbs = useRef({});
-  cbs.current = { onReady, onExit, onTitle, onActivity, onUnavailable, onNotice };
+  cbs.current = { onReady, onExit, onTitle, onActivity, onUnavailable, onNotice, onDialog };
 
   useImperativeHandle(ref, () => ({
     runPreset(command) {
@@ -116,7 +119,20 @@ const TerminalTab = forwardRef(function TerminalTab(
         }
         term.write(msg.data);
         if (!activeRef.current && cbs.current.onActivity) cbs.current.onActivity();
+      } else if (msg.type === 'claude') {
+        setClaude((c) => {
+          const items = msg.reset || !c ? [] : c.items.slice();
+          const at = new Map(items.map((x, i) => [x.id, i]));
+          for (const item of msg.items) {
+            if (at.has(item.id)) items[at.get(item.id)] = item;
+            else items.push(item);
+          }
+          return { items: items.slice(-400), view: msg.view || (c && c.view) };
+        });
+      } else if (msg.type === 'claude-dialog') {
+        if (activeRef.current && cbs.current.onDialog) cbs.current.onDialog();
       } else if (msg.type === 'ready') {
+        setClaude(null); // a snapshot follows if there is one
         if (cbs.current.onReady) cbs.current.onReady(msg);
         // A command to run in a brand-new tab (a preset launched "in new
         // tab", or the autostart after creating/importing), or a message
@@ -155,7 +171,9 @@ const TerminalTab = forwardRef(function TerminalTab(
     // (ConPTY repaints on every resize), verify the result and retry until
     // it holds. A hidden tab (display: none) has no height: never fit it —
     // the fit addon would shrink it to 2×1 and reflow the scrollback.
-    let sent = { cols: term.cols, rows: term.rows };
+    // Nothing is known to be sent: a session that already runs kept the size of
+    // the window that had it last.
+    let sent = { cols: 0, rows: 0 };
     let retries = 0;
     let retryFrame = 0;
     let syncTimer = 0;
@@ -168,7 +186,7 @@ const TerminalTab = forwardRef(function TerminalTab(
     const syncSize = () => {
       clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
-        if (ws.readyState !== 1 || (term.cols === sent.cols && term.rows === sent.rows)) return;
+        if (ws.readyState !== 1 || !visible() || (term.cols === sent.cols && term.rows === sent.rows)) return;
         sent = { cols: term.cols, rows: term.rows };
         ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
       }, 150);
@@ -227,24 +245,44 @@ const TerminalTab = forwardRef(function TerminalTab(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, tabId, generation]);
 
+  // Simple needs something to show: no signals or an unreadable log means the
+  // terminal itself (SPEC-05 §3.5).
+  const readable = Boolean(claude && claude.view && !claude.view.problem);
+  const showSimple = simple && readable;
+  const showTerm = active && !showSimple;
+
   // Becoming visible: fit (the ResizeObserver fires too, but not while the
   // browser tab is in the background) and take the keyboard.
   useEffect(() => {
-    if (!active) return;
+    if (!showTerm) return;
     const id = requestAnimationFrame(() => {
       if (fitRef.current) fitRef.current();
       if (termRef.current) termRef.current.focus();
     });
     return () => cancelAnimationFrame(id);
-  }, [active]);
+  }, [showTerm]);
 
   /* xterm is mounted in an unpadded inner element: the fit addon sizes the
      terminal from its parent's border-box height, so padding on the parent
      would make it one row too tall (clipped, with no scrollbar). */
   return (
-    <div className="term-holder" style={active ? undefined : { display: 'none' }}>
-      <div className="term-inner" ref={holder} />
-    </div>
+    <>
+      {active && showSimple && (
+        <SimpleView
+          items={claude.items}
+          view={claude.view}
+          onFull={onFull}
+          onSend={(msg) => {
+            const ws = wsRef.current;
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+          }}
+        />
+      )}
+      {active && claude && claude.view && claude.view.problem && <p className="term-note">{claude.view.problem} Showing the terminal.</p>}
+      <div className="term-holder" style={showTerm ? undefined : { display: 'none' }}>
+        <div className="term-inner" ref={holder} />
+      </div>
+    </>
   );
 });
 

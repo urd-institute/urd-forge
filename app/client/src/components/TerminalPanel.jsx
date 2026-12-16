@@ -57,7 +57,7 @@ function nextDefaultTitle(tabs) {
 }
 
 function fromServer(t) {
-  return { tabId: t.tabId, title: t.title, locked: Boolean(t.locked), createdAt: t.createdAt, run: t.run || null, spec: t.spec || null };
+  return { tabId: t.tabId, title: t.title, locked: Boolean(t.locked), createdAt: t.createdAt, run: t.run || null, spec: t.spec || null, claude: t.claude || null };
 }
 
 const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, ref) {
@@ -80,6 +80,7 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
   const [claude, setClaude] = useState(null);
   const [claudeDismissed, setClaudeDismissed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [simple, setSimple] = useState(() => getSetting('term-view', 'simple') !== 'full');
   const [project, setProject] = useState(null);
   const [forgeError, setForgeError] = useState(null);
   const [forgeTick, setForgeTick] = useState(0);
@@ -217,6 +218,7 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
         createdAt: Date.now(),
         run: null,
         spec: spec || null,
+        claude: null,
       };
       setTabs((ts) => [...ts, tab]);
       setActiveId(tabId);
@@ -375,6 +377,11 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
     }
   }
 
+  function pickView(next) {
+    setSimple(next);
+    setSetting('term-view', next ? 'simple' : 'full');
+  }
+
   function selectTab(tabId) {
     setActiveId(tabId);
     setComposing(false);
@@ -425,6 +432,8 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
   const unreadAny = tabs.some((t) => t.unread);
   const full = tabs.filter((t) => !t.ended).length >= maxTabs;
   const working = tabs.filter(agentWorking).length;
+  const waiting = tabs.filter((t) => t.claude && t.claude.state === 'waiting' && !t.ended).length;
+  const waitingText = waiting > 0 ? (waiting === 1 ? '1 session waits' : waiting + ' sessions wait') + ' for you' : null;
   const workingText = working > 0 ? working + ' agent' + (working === 1 ? '' : 's') + ' working' : null;
 
   function renderTab(t, isActive) {
@@ -439,6 +448,9 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
         tabId={t.tabId}
         title={t.title}
         active={isActive}
+        simple={simple}
+        onFull={() => setSimple(false)}
+        onDialog={() => setSimple(false)}
         initialCommand={t.initialCommand}
         initialMessage={t.initialMessage}
         viaPreset={t.viaPreset}
@@ -453,8 +465,10 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
         }}
         onTitle={(title) => {
           const cur = stateRef.current.tabs.find((x) => x.tabId === t.tabId);
-          if (!cur || cur.locked || !interestingTitle(title, slug) || cur.title === title) return;
-          setTitle(cur, title, false);
+          // Claude Code puts a status symbol in front of its title.
+          const clean = title.replace(/^[^\p{L}\p{N}]+/u, '');
+          if (!cur || cur.locked || !interestingTitle(clean, slug) || /^claude( code)?$/i.test(clean) || cur.title === clean) return;
+          setTitle(cur, clean, false);
         }}
         onActivity={() => {
           setTabs((ts) => (ts.some((x) => x.tabId === t.tabId && !x.unread) ? ts.map((x) => (x.tabId === t.tabId ? { ...x, unread: true } : x)) : ts));
@@ -488,6 +502,7 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
           <span className="panel-caret">▲</span>
           <span className="panel-status-label">Terminal</span>
           {badge && <span className="panel-badge mono">{slug}</span>}
+          {waitingText && <span className="waits">{waitingText}</span>}
           {workingText && <span className="agents-working">{workingText}</span>}
           <span className="panel-status-tabs muted">
             {tabs.length === 0 ? 'No sessions. Start one here' : tabs.map((t) => t.title + (t.ended ? ' (stopped)' : '')).join(', ')}
@@ -507,6 +522,7 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
               </span>
             )}
           </span>
+          {waitingText && <span className="waits">{waitingText}</span>}
           {workingText && <span className="agents-working">{workingText}</span>}
           <span className="panel-tools">
             <button type="button" className="button" aria-pressed={newSession} onClick={compose} disabled={!available} title="Alt+N in the panel">
@@ -618,7 +634,18 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
                   </button>
                 </>
               ) : (
-                presets.length > 0 && (
+                <>
+                {activeTab.claude && !activeTab.claude.problem && (
+                  <span className="segmented" role="group" aria-label="View">
+                    <button type="button" aria-pressed={simple} onClick={() => pickView(true)}>
+                      Simple
+                    </button>
+                    <button type="button" aria-pressed={!simple} onClick={() => pickView(false)}>
+                      Full terminal
+                    </button>
+                  </span>
+                )}
+                {presets.length > 0 && (
                   <span className="panel-menu-wrap" ref={menuEl}>
                     <button type="button" className="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
                       Type a preset
@@ -638,7 +665,8 @@ const TerminalPanel = forwardRef(function TerminalPanel({ slug, badge, tick }, r
                       </div>
                     )}
                   </span>
-                )
+                )}
+                </>
               )}
             </div>
           )}
